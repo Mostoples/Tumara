@@ -1379,7 +1379,12 @@ const Teacher = {
          ditulis tangan. */
       const bulan = this.hadirBulan || todayStr().slice(0, 7);
       const [thn, bln] = bulan.split('-').map(Number);
-      const jsBulan = jurnalUrut().filter(j => (j.tanggal || '').slice(0, 7) === bulan);
+      const semuaUrut = jurnalUrut();
+      const jsBulan = semuaUrut.filter(j => (j.tanggal || '').slice(0, 7) === bulan);
+      // Nomor "No" mengikuti urutan buku jurnal fisik: berlanjut lintas bulan,
+      // bukan diulang dari 1 tiap ganti bulan. Dihitung dari jumlah entri
+      // sebelum bulan ini di seluruh riwayat jurnal kelas.
+      const noAwal = semuaUrut.filter(j => (j.tanggal || '').slice(0, 7) < bulan).length;
 
       const kop = Kop.html({
         judul: tr('JURNAL GURU', 'TEACHING JOURNAL'),
@@ -1414,7 +1419,7 @@ const Teacher = {
 
       const tidakHadir = j => (j.hadir != null && jmlSiswa ? Math.max(0, jmlSiswa - j.hadir) : '');
       const isiRows = jsBulan.map((j, i) => `<tr>
-          <td class="center">${i + 1}</td>
+          <td class="center">${noAwal + i + 1}</td>
           <td class="jrn-date">${j.tanggal ? fmtDate(j.tanggal, { weekday: true }) : ''}</td>
           <td class="center">${j.pertemuan ?? ''}</td>
           <td><b class="jrn-line">${esc(j.judul || '')}</b>${j.materi ? `<div class="jrn-line">${esc(j.materi)}</div>` : ''}</td>
@@ -1430,7 +1435,7 @@ const Teacher = {
       // dengan baris terisi di atasnya, cuma tanpa isi.
       const BARIS_KOSONG = 8;
       const kosongRows = Array.from({ length: BARIS_KOSONG }, (_, i) => `<tr>
-          <td class="center">${jsBulan.length + i + 1}</td>
+          <td class="center">${noAwal + jsBulan.length + i + 1}</td>
           <td></td>
           <td></td>
           <td></td>

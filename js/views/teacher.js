@@ -1797,6 +1797,11 @@ const Teacher = {
           <div class="field"><label>${tr('Tanggal', 'Date')}</label><input type="date" class="input" id="mTgl" value="${tanggal}"></div>
           <div class="field"><label>${tr('Pertemuan ke-', 'Meeting #')}</label><input type="number" class="input" id="mPert" min="1" value="${j?.pertemuan || ''}"></div>
         </div>
+        <div class="field" id="mPertAbsWrap" style="display:none;">
+          <label>${tr('Tautkan ke pertemuan di absensi', 'Link to attendance meeting')}</label>
+          <select class="select" id="mPertAbs"></select>
+          <div style="font-size:.78rem;color:var(--text-3);margin-top:4px;">${tr('Memilih akan mengisi tanggal & nomor pertemuan sesuai absensi.', 'Picking one fills the date & meeting number to match attendance.')}</div>
+        </div>
         <div class="field"><label>${tr('Judul / topik', 'Title / topic')}</label><input type="text" class="input" id="mJudul" placeholder="${tr('mis. Percabangan if-else', 'e.g. If-else branching')}" value="${esc(j?.judul || '')}"></div>
         <div class="field"><label>${tr('Materi & kegiatan', 'Material & activities')}</label><textarea class="textarea" id="mMateri" placeholder="${tr('Uraian materi, metode, tugas…', 'Material summary, method, assignment…')}">${esc(j?.materi || '')}</textarea></div>
         <div class="field">
@@ -1810,6 +1815,41 @@ const Teacher = {
         </div>
         <button class="btn btn-primary btn-block" id="mSave"><ion-icon name="checkmark"></ion-icon> ${tr('Simpan Jurnal', 'Save Journal')}</button>`,
       onMount: m => {
+        // ---- Tautan pertemuan ↔ absensi ----
+        // Pertemuan di jurnal diambil dari absensi yang sudah diisi guru ini
+        // (kelas × mapel yang dipilih), supaya nomor & tanggalnya selalu sama.
+        let attMeet = [];
+        const refreshPert = async (autoFill) => {
+          const kelas = $('#mKelas', m)?.value || this.classId;
+          const mp = $('#mMapelJ', m)?.value || mapelTerpilih || '';
+          const recs = await DB.gListWhere('class_attendance', 'classId', kelas);
+          const seen = new Set();
+          attMeet = recs
+            .filter(a => a.guruId === DB.user.id && (!mp || a.mapel === mp) && a.pertemuan)
+            .map(a => ({ pertemuan: +a.pertemuan, tanggal: a.tanggal }))
+            .filter(a => { const k = a.tanggal + '_' + a.pertemuan; if (seen.has(k)) return false; seen.add(k); return true; })
+            .sort((x, y) => (x.tanggal < y.tanggal ? 1 : x.tanggal > y.tanggal ? -1 : y.pertemuan - x.pertemuan));
+          const wrap = $('#mPertAbsWrap', m), sel = $('#mPertAbs', m);
+          wrap.style.display = attMeet.length ? '' : 'none';
+          const curT = $('#mTgl', m).value, curP = +$('#mPert', m).value || 0;
+          sel.innerHTML = `<option value="">${tr('— pilih dari absensi —', '— pick from attendance —')}</option>` +
+            attMeet.map((a, i) => `<option value="${i}" ${a.tanggal === curT && a.pertemuan === curP ? 'selected' : ''}>${tr('Pertemuan', 'Meeting')} ${a.pertemuan} — ${fmtDate(a.tanggal)}</option>`).join('');
+          if (autoFill) {
+            const hit = attMeet.filter(a => a.tanggal === curT);
+            if (hit.length) { $('#mPert', m).value = hit[0].pertemuan; sel.value = String(attMeet.indexOf(hit[0])); }
+          }
+        };
+        $('#mPertAbs', m).onchange = e => {
+          const a = attMeet[+e.target.value];
+          if (!a) return;
+          $('#mTgl', m).value = a.tanggal;
+          $('#mPert', m).value = a.pertemuan;
+        };
+        $('#mTgl', m).onchange = () => refreshPert(true);
+        $('#mKelas', m).onchange = () => refreshPert(false);
+        if ($('#mMapelJ', m)) $('#mMapelJ', m).onchange = () => refreshPert(false);
+        refreshPert(!j);   // jurnal baru: langsung isi dari absensi di tanggal tsb
+
         $('#mFoto', m).onchange = async e => {
           const f = e.target.files[0];
           if (!f) return;

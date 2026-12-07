@@ -1127,7 +1127,7 @@ const Teacher = {
           <div class="es-sub">${tr('Tambah kolom, mis. "UH 1" dengan KKM 75', 'Add a column, e.g. "Quiz 1" with KKM 75')}</div>
         </div>` : `
         <div style="font-size:.8rem;color:var(--text-3);margin-bottom:10px;">${tr('Nilai di bawah KKM otomatis <b style="color:#ef4444;">merah</b>. Centang kolom untuk dihitung ke rata-rata. Nilai tersimpan otomatis.', 'Grades below KKM turn <b style="color:#ef4444;">red</b>. Tick a column to include it in the average. Grades auto-save.')}</div>
-        <div class="table-wrap">
+        <div class="table-wrap gradebook">
           <table class="data-table" id="gradeTable">
             <thead>
               <tr>
@@ -1143,7 +1143,7 @@ const Teacher = {
                       </label>
                     </div>
                   </th>`).join('')}
-                <th class="center" style="min-width:70px;background:var(--brand-soft);">${tr('Rata²', 'Avg')}</th>
+                <th class="center" style="min-width:70px;">${tr('Rata²', 'Avg')}</th>
               </tr>
             </thead>
             <tbody>
@@ -1275,9 +1275,12 @@ const Teacher = {
     const students = await this._students(this.classId);
     const jmlSiswa = students.length;
 
-    const journals = (await DB.list('journals'))
-      .filter(j => j.classId === this.classId && this._milikMapel(j))
-      .sort((a, b) => (b.tanggal || '') < (a.tanggal || '') ? -1 : 1);
+    const tersimpan = (await DB.list('journals'))
+      .filter(j => j.classId === this.classId && this._milikMapel(j));
+    const att = (await DB.gListWhere('class_attendance', 'classId', this.classId))
+      .filter(a => a.guruId === DB.user.id && this._milikMapel(a));
+    const journals = this._gabungJurnal(tersimpan, att)
+      .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '') || (b.pertemuan || 0) - (a.pertemuan || 0));
 
     el.innerHTML = `
       ${this._classBar(activeCls)}
@@ -1322,13 +1325,15 @@ const Teacher = {
                     ${j.pertemuan ? `<span class="badge badge-blue">${tr('Pertemuan', 'Meeting')} ${j.pertemuan}</span>` : ''}
                     ${j.hadir != null ? `<span class="badge badge-green"><ion-icon name="people"></ion-icon> ${j.hadir} ${tr('hadir', 'present')}</span>` : ''}
                   </div>
-                  <div style="font-weight:800;font-size:1rem;margin-top:8px;">${esc(j.judul)}</div>
+                  <div style="font-weight:800;font-size:1rem;margin-top:8px;${j.auto ? 'color:var(--text-3);' : ''}">${j.auto ? tr('Materi belum diisi', 'Material not filled in yet') : esc(j.judul)}</div>
                   <div style="font-size:.86rem;color:var(--text-2);margin-top:4px;line-height:1.6;white-space:pre-wrap;">${esc(j.materi || '')}</div>
                   ${j.foto ? `<img src="${j.foto}" alt="Foto" style="margin-top:10px;max-height:120px;border-radius:10px;cursor:pointer;" data-foto="${j.id}">` : ''}
                 </div>
                 <div style="display:flex;gap:6px;">
+                  ${j.auto ? `
+                  <button class="btn btn-sm" data-isi="${j.tanggal}|${j.pertemuan}"><ion-icon name="create-outline"></ion-icon> ${tr('Isi materi', 'Fill in')}</button>` : `
                   <button class="mini-icon-btn" data-edit="${j.id}"><ion-icon name="create-outline"></ion-icon></button>
-                  <button class="mini-icon-btn danger" data-del="${j.id}"><ion-icon name="trash-outline"></ion-icon></button>
+                  <button class="mini-icon-btn danger" data-del="${j.id}"><ion-icon name="trash-outline"></ion-icon></button>`}
                 </div>
               </div>
             </div>`).join('')}
@@ -1343,7 +1348,7 @@ const Teacher = {
 
     // Ekspor: urut kronologis (terlama → terbaru) agar terbaca sebagai buku jurnal,
     // berbeda dari daftar di layar yang menaruh jurnal terbaru di atas.
-    const jurnalUrut = () => [...journals].sort((a, b) => (a.tanggal || '').localeCompare(b.tanggal || ''));
+    const jurnalUrut = () => [...journals].reverse();
     const namaFile = `jurnal_${(activeCls?.nama || 'kelas').replace(/\s+/g, '_')}`;
 
     $('#kopJurnal', el).onclick = () => Kop.modal();
@@ -1471,7 +1476,11 @@ const Teacher = {
         </p>`);
     });
 
-    $$('[data-edit]', el).forEach(b => b.onclick = () => this._jurnalModal(journals.find(j => j.id === b.dataset.edit), classes));
+    $$('[data-edit]', el).forEach(b => b.onclick = () => this._jurnalModal(tersimpan.find(j => j.id === b.dataset.edit), classes));
+    $$('[data-isi]', el).forEach(b => b.onclick = () => {
+      const [tanggal, pertemuan] = b.dataset.isi.split('|');
+      this._jurnalModal(null, classes, { tanggal, pertemuan: +pertemuan });
+    });
     $$('[data-del]', el).forEach(b => b.onclick = async () => {
       if (!await confirmDialog(tr('Hapus jurnal ini?', 'Delete this journal?'), { danger: true, okText: tr('Hapus', 'Delete') })) return;
       const jrn = journals.find(j => j.id === b.dataset.del);
@@ -1483,6 +1492,36 @@ const Teacher = {
     $$('[data-foto]', el).forEach(img => img.onclick = () => {
       openModal({ title: tr('Foto Pembelajaran', 'Learning Photo'), body: `<img src="${img.src}" style="width:100%;border-radius:12px;">` });
     });
+  },
+
+  /* Jurnal mengikuti absensi (kelas × mapel): tiap pertemuan yang sudah diabsen
+     langsung jadi satu baris berisi tanggal & jumlah hadir. Baris yang belum
+     punya jurnal hanya ditampilkan (auto), tidak ditulis ke database. */
+  _gabungJurnal(tersimpan, att) {
+    const hasil = tersimpan.map(j => ({ ...j }));
+    const terpakai = new Set();
+    [...att]
+      .filter(a => a.tanggal && a.pertemuan)
+      .sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.pertemuan - b.pertemuan)
+      .forEach(a => {
+        const bebas = j => !terpakai.has(j) && j.tanggal === a.tanggal;
+        const j = hasil.find(x => bebas(x) && +x.pertemuan === +a.pertemuan)
+          || hasil.find(x => bebas(x) && !x.pertemuan);
+        const hadir = this._jmlHadir(a);
+        if (j) {
+          terpakai.add(j);
+          j.pertemuan = j.pertemuan || +a.pertemuan;
+          j.hadir = j.hadir ?? hadir;   // angka yang diketik guru tetap menang
+        } else {
+          const baru = { auto: true, tanggal: a.tanggal, pertemuan: +a.pertemuan, hadir, judul: '', materi: '' };
+          terpakai.add(baru);
+          hasil.push(baru);
+        }
+      });
+    return hasil;
+  },
+  _jmlHadir(a) {
+    return Object.values(a.entries || {}).filter(k => k === 'H').length;
   },
 
   /* ---- PDF "DAFTAR HADIR" bulanan ----
@@ -1765,9 +1804,9 @@ const Teacher = {
       </div>`, w);
   },
 
-  async _jurnalModal(j = null, classes = []) {
+  async _jurnalModal(j = null, classes = [], awal = null) {
     // hitung jumlah hadir dari absensi tanggal tsb (bila ada) sebagai default
-    const tanggal = j?.tanggal || todayStr();
+    const tanggal = j?.tanggal || awal?.tanggal || todayStr();
     let fotoData = j?.foto || '';
     const kelasTerpilih = j?.classId || this.classId;
     // Mapel jurnal ini: saat mengubah, ikuti mapel jurnalnya (bila masih diampu);
@@ -1795,7 +1834,7 @@ const Teacher = {
           </div>` : ''}
         <div class="grid grid-2 keep-2" style="gap:12px;">
           <div class="field"><label>${tr('Tanggal', 'Date')}</label><input type="date" class="input" id="mTgl" value="${tanggal}"></div>
-          <div class="field"><label>${tr('Pertemuan ke-', 'Meeting #')}</label><input type="number" class="input" id="mPert" min="1" value="${j?.pertemuan || ''}"></div>
+          <div class="field"><label>${tr('Pertemuan ke-', 'Meeting #')}</label><input type="number" class="input" id="mPert" min="1" value="${j?.pertemuan || awal?.pertemuan || ''}"></div>
         </div>
         <div class="field" id="mPertAbsWrap" style="display:none;">
           <label>${tr('Tautkan ke pertemuan di absensi', 'Link to attendance meeting')}</label>
@@ -1819,14 +1858,22 @@ const Teacher = {
         // Pertemuan di jurnal diambil dari absensi yang sudah diisi guru ini
         // (kelas × mapel yang dipilih), supaya nomor & tanggalnya selalu sama.
         let attMeet = [];
+        // Jumlah hadir dari absensi tampil sebagai placeholder: bila dibiarkan
+        // kosong, angkanya terus mengikuti absensi.
+        const tampilHadir = () => {
+          const p = +$('#mPert', m).value || 0;
+          const a = attMeet.find(x => x.tanggal === $('#mTgl', m).value && x.pertemuan === p);
+          $('#mHadir', m).placeholder = a ? String(a.hadir) : '';
+        };
+        $('#mPert', m).oninput = tampilHadir;
         const refreshPert = async (autoFill) => {
           const kelas = $('#mKelas', m)?.value || this.classId;
           const mp = $('#mMapelJ', m)?.value || mapelTerpilih || '';
           const recs = await DB.gListWhere('class_attendance', 'classId', kelas);
           const seen = new Set();
           attMeet = recs
-            .filter(a => a.guruId === DB.user.id && (!mp || a.mapel === mp) && a.pertemuan)
-            .map(a => ({ pertemuan: +a.pertemuan, tanggal: a.tanggal }))
+            .filter(a => a.guruId === DB.user.id && (!mp || this._milikMapel(a, mp)) && a.pertemuan)
+            .map(a => ({ pertemuan: +a.pertemuan, tanggal: a.tanggal, hadir: this._jmlHadir(a) }))
             .filter(a => { const k = a.tanggal + '_' + a.pertemuan; if (seen.has(k)) return false; seen.add(k); return true; })
             .sort((x, y) => (x.tanggal < y.tanggal ? 1 : x.tanggal > y.tanggal ? -1 : y.pertemuan - x.pertemuan));
           const wrap = $('#mPertAbsWrap', m), sel = $('#mPertAbs', m);
@@ -1838,17 +1885,19 @@ const Teacher = {
             const hit = attMeet.filter(a => a.tanggal === curT);
             if (hit.length) { $('#mPert', m).value = hit[0].pertemuan; sel.value = String(attMeet.indexOf(hit[0])); }
           }
+          tampilHadir();
         };
         $('#mPertAbs', m).onchange = e => {
           const a = attMeet[+e.target.value];
           if (!a) return;
           $('#mTgl', m).value = a.tanggal;
           $('#mPert', m).value = a.pertemuan;
+          tampilHadir();
         };
         $('#mTgl', m).onchange = () => refreshPert(true);
         $('#mKelas', m).onchange = () => refreshPert(false);
         if ($('#mMapelJ', m)) $('#mMapelJ', m).onchange = () => refreshPert(false);
-        refreshPert(!j);   // jurnal baru: langsung isi dari absensi di tanggal tsb
+        refreshPert(!j && !awal);   // jurnal baru: langsung isi dari absensi di tanggal tsb
 
         $('#mFoto', m).onchange = async e => {
           const f = e.target.files[0];
@@ -1880,7 +1929,8 @@ const Teacher = {
           let hadir = $('#mHadir', m).value === '' ? null : +$('#mHadir', m).value;
           // auto hadir dari absensi bila kosong — hitung siswa yang hadir di ≥1
           // mapel hari itu (aturan harian: hadir-menang), lintas semua guru.
-          if (hadir === null) {
+          // Pertemuan yang ada di absensi dibiarkan null (diturunkan saat tampil).
+          if (hadir === null && !attMeet.some(a => a.tanggal === tgl && (!pert || a.pertemuan === pert))) {
             const att = (await DB.gListWhere('class_attendance', 'classId', kelasId)).filter(a => a.tanggal === tgl);
             if (att.length) {
               const codes = {};

@@ -16,7 +16,6 @@ const RegisterView = {
   // berat, untuk Indeks BMI) → beranda. Yang belum diisi menentukan
   // halaman berikutnya.
   goNext(user) {
-    if (!user?.pekerjaan) return location.replace('pilih-pekerjaan.html');
     if (!UmumAuth.hasDataDiri(user)) return location.replace('data-diri.html');
     location.replace('umum-app.html');
   },

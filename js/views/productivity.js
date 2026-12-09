@@ -74,13 +74,10 @@ const Prod = {
               return `<button class="tab ${route === r ? 'active' : ''}" data-route="${r}"><ion-icon name="${icon}"></ion-icon>${label()}</button>`;
             }).join('')}
           </div>
-          <button class="btn btn-prod btn-sm" id="prodUbahPekerjaan"><ion-icon name="briefcase-outline"></ion-icon> ${tr('Ubah Pekerjaan', 'Change Job')}</button>
         </div>` : ''}
       <div id="prodBody"></div>`;
 
     $$('.tab', el).forEach(t => t.onclick = () => App.navigate(t.dataset.route));
-    const ubahBtn = $('#prodUbahPekerjaan', el);
-    if (ubahBtn) ubahBtn.onclick = () => Profile._pekerjaanModal(DB.user);
 
     const body = $('#prodBody', el);
     if (route === 'tugas') await this.renderTasks(body);
@@ -123,17 +120,9 @@ const Prod = {
   // sendiri sudah no-op instan kalau sudah pernah di-cache, jadi render ulang
   // berikutnya tidak memicu App.refresh() lagi (mencegah loop render).
   _ensureJobPresets() {
-    if (typeof AiJobPreset === 'undefined' || typeof JOBS === 'undefined') return;
-    const list = DB.user?.pekerjaanList?.length ? DB.user.pekerjaanList : (DB.user?.pekerjaan ? [DB.user.pekerjaan] : []);
-    if (!list.length) return;
-    (async () => {
-      let changed = false;
-      // Serial, bukan Promise.all — lihat catatan race di job-select.js.
-      for (const k of list) {
-        if (await AiJobPreset.ensure(this._jobText(k), DB.user, patch => DB.updateUser(patch))) changed = true;
-      }
-      if (changed) App.refresh();
-    })();
+    // Nonaktif: akun umum kini otomatis punya SEMUA pekerjaan (UMUM_ALL_JOBS,
+    // js/umum-auth.js) — generate saran AI utk 11 pekerjaan per akun terlalu
+    // berat; saran statis JOB_PRESETS sudah mencakup semuanya.
   },
 
   // Saran kebiasaan berdasarkan pekerjaan (JOB_PRESETS di job-select.js),

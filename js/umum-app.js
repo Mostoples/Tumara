@@ -31,6 +31,7 @@ const App = {
     finance:    [() => tr('Keuangan', 'Finance'),       () => tr('Uang saku terpantau, nabung jalan terus', 'Allowance tracked, savings on track')],
     ibadah:     [() => tr('Ibadah', 'Worship'),         () => tr('Sholat, Al-Qur\'an, dzikir & zakat', 'Prayer, Qur\'an, dhikr & zakat')],
     kelas:      [() => tr('Kelas', 'Class'),            () => tr('Murid, absensi, nilai & jurnal mengajarmu', 'Your students, attendance, grades & teaching journal')],
+    produktif:  [() => Produktif._title(),             () => tr('Alat kerja sesuai pekerjaan/aktivitasmu saat ini', 'Tools for the job/activity you are doing now')],
     kerja:      [() => (typeof JobLog !== 'undefined' ? JobLog._label() : tr('Log Kerja', 'Work Log')), () => tr('Catatan kerja harianmu', 'Your daily work log')],
     profile:    [() => tr('Profil', 'Profile'),         () => tr('Data diri & pengaturan aplikasi', 'Personal data & app settings')]
   },
@@ -47,6 +48,7 @@ const App = {
     ibadah:    () => Ibadah,
     kelas:     () => KelasGuru,
     kerja:     () => Prod,
+    produktif: () => Produktif,
     profile:   () => Profile
   },
 
@@ -60,7 +62,6 @@ const App = {
       return;
     }
     if (!DB.user) return this.showAuth();
-    if (!DB.user.pekerjaan) { location.replace('pilih-pekerjaan.html'); return; }
     if (!UmumAuth.hasDataDiri(DB.user)) { location.replace('data-diri.html'); return; }
     this.afterAuth();
   },
@@ -79,12 +80,8 @@ const App = {
   // semua labelnya. Fallback ke `pekerjaan` tunggal untuk akun lama yang
   // belum pernah disimpan ulang lewat form multi-pilih.
   _pekerjaanLabel(u) {
-    const list = Array.isArray(u.pekerjaanList) && u.pekerjaanList.length ? u.pekerjaanList : (u.pekerjaan ? [u.pekerjaan] : []);
-    if (!list.length) return u.email || '';
-    return list.map(v => {
-      const job = (typeof JOBS !== 'undefined') ? JOBS.find(j => j.key === v) : null;
-      return job ? tr(job.id, job.en) : v;
-    }).join(' · ');
+    // Semua akun kini punya semua pekerjaan (js/umum-auth.js) — tampilkan email saja.
+    return u.email || '';
   },
 
   // Nav-link bertanda data-job hanya tampil kalau pekerjaan itu ada di
@@ -164,6 +161,7 @@ const App = {
 
     const view = this.VIEWS[route]();
     if (tab && typeof view.tab !== 'undefined') view.tab = tab;
+    else if (route === 'produktif') view.tab = '';
 
     this._writeHash(route, typeof view.tab !== 'undefined' ? view.tab : undefined);
 

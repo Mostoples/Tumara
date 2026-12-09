@@ -851,6 +851,9 @@ const Teacher = {
           ${isWaliKelasIni ? `
             <button class="btn btn-sm" id="mpPrintHarian" style="margin-bottom:1px;">
               <ion-icon name="grid-outline"></ion-icon> ${tr('PDF Daftar Hadir Bulanan (Tgl 1-31)', 'Monthly Attendance PDF (1-31)')}
+            </button>
+            <button class="btn btn-sm" id="mpXlsHarian" style="margin-bottom:1px;">
+              <ion-icon name="document-outline"></ion-icon> Excel
             </button>` : ''}
           ${Kop.btnHTML('mpKop')}
           <span class="hd-hint">${tr('Pilih mapel untuk mengabsen, atau ekspor daftar hadir bulanannya (kolom tanggal 1-31, sama seperti form wali kelas).', 'Pick a subject to take attendance, or export its monthly attendance sheet (date columns 1-31, same shape as the homeroom form).')}${isWaliKelasIni ? ' ' + tr('Kamu wali kelas ini — PDF daftar hadir bulanan memakai kesimpulan harian lintas-mapel, sesuai form cetak sekolah.', "You're this class's homeroom teacher — the monthly attendance PDF uses the cross-subject daily conclusion, matching the school form.") : ''}</span>
@@ -879,7 +882,10 @@ const Teacher = {
                     <div class="mapel-sub">${jmlPert(m)} ${tr('pertemuan bln ini', 'meetings this month')}</div>
                   </div>
                 </div>
-                <button class="btn btn-sm" data-export="${esc(m)}"><ion-icon name="grid-outline"></ion-icon> ${tr('Ekspor Bulanan', 'Monthly Export')}</button>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button class="btn btn-sm" data-export="${esc(m)}"><ion-icon name="grid-outline"></ion-icon> ${tr('PDF Bulanan', 'Monthly PDF')}</button>
+                  <button class="btn btn-sm" data-exportxl="${esc(m)}"><ion-icon name="document-outline"></ion-icon> Excel</button>
+                </div>
               </div>`).join('')}
           </div>` : `
           <div class="card empty-state"><ion-icon name="book-outline"></ion-icon>
@@ -892,6 +898,8 @@ const Teacher = {
       $$('[data-open]', el).forEach(b => b.onclick = () => { this.attMapel = b.dataset.open; this.render(this._el); });
       $$('[data-export]', el).forEach(b => b.onclick = () => { const w = openPrintWindow(); if (w) this._printDaftarHadir(cls, students, { mode: 'mapel', mapel: b.dataset.export, guruId: DB.user.id }, w); });
       $('#mpPrintHarian', el) && ($('#mpPrintHarian', el).onclick = () => { const w = openPrintWindow(); if (w) this._printDaftarHadir(cls, students, { mode: 'harian' }, w); });
+      $('#mpXlsHarian', el) && ($('#mpXlsHarian', el).onclick = () => this._printDaftarHadir(cls, students, { mode: 'harian', excel: true }));
+      $$('[data-exportxl]', el).forEach(b => b.onclick = () => this._printDaftarHadir(cls, students, { mode: 'mapel', mapel: b.dataset.exportxl, guruId: DB.user.id, excel: true }));
       $('#mpTanggal', el) && ($('#mpTanggal', el).onchange = e => { this.hadirTanggal = e.target.value || todayStr(); });
       $('#mpPrintTanggal', el) && ($('#mpPrintTanggal', el).onclick = () => { const w = openPrintWindow(); if (w) this._printDaftarHadirHarian(cls, students, this.hadirTanggal, w); });
       $('#mpKop', el) && ($('#mpKop', el).onclick = () => Kop.modal(() => this.render(this._el)));
@@ -937,7 +945,7 @@ const Teacher = {
           <span class="att-sum" id="attSummary"></span>
           <button class="btn btn-sm" id="allHadir"><ion-icon name="checkmark-done-outline"></ion-icon> ${tr('Tandai semua Hadir', 'Mark all Present')}</button>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap absen-wrap">
           <table class="data-table">
             <thead><tr><th style="width:44px;">No</th><th>${tr('Nama Siswa', 'Student Name')}</th><th class="center">${tr('Status', 'Status')}</th></tr></thead>
             <tbody>
@@ -956,7 +964,7 @@ const Teacher = {
         </div>
         <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;">
           <button class="btn btn-primary" id="saveAtt"><ion-icon name="save-outline"></ion-icon> ${tr('Simpan Absensi', 'Save Attendance')}</button>
-          <button class="btn" id="exportAtt"><ion-icon name="download-outline"></ion-icon> ${tr('Ekspor CSV', 'Export CSV')}</button>
+          <button class="btn" id="exportAtt"><ion-icon name="download-outline"></ion-icon> ${tr('Ekspor Excel', 'Export Excel')}</button>
           <button class="btn" id="printAtt"><ion-icon name="print-outline"></ion-icon> ${tr('PDF Harian', 'Daily PDF')}</button>
           ${Kop.btnHTML('kopAtt')}
         </div>
@@ -968,6 +976,7 @@ const Teacher = {
           <button class="btn btn-sm" id="printHadirAbs" style="margin-bottom:1px;">
             <ion-icon name="grid-outline"></ion-icon> ${tr('PDF Daftar Hadir Bulanan', 'Monthly Attendance PDF')}
           </button>
+          <button class="btn btn-sm" id="xlsHadirAbs" style="margin-bottom:1px;"><ion-icon name="document-outline"></ion-icon> ${tr('Excel Daftar Hadir Bulanan', 'Monthly Attendance Excel')}</button>
           <span class="hd-hint">${tr('Daftar hadir bulanan mapel ini: kolom tanggal 1-31 (sama seperti form wali kelas) — terisi hanya di tanggal kamu ada pertemuan, kosong di tanggal lain.',
                                       "This subject's monthly attendance sheet: date columns 1-31 (same shape as the homeroom form) — filled only on dates you had a meeting, blank on the rest.")}</span>
         </div>` : `
@@ -1028,9 +1037,15 @@ const Teacher = {
     const exp = $('#exportAtt', el);
     if (exp) exp.onclick = () => {
       const cls = classes.find(c => c.id === this.classId);
-      const rows = [[tr('No', 'No'), tr('Nama', 'Name'), 'NIS', tr('Status', 'Status')]];
-      students.forEach((s, i) => rows.push([i + 1, s.nama, s.nis || '', draft[s.id] || '']));
-      downloadCSV(rows, `absensi_${(cls?.nama || 'kelas').replace(/\s+/g, '_')}_${slug(this.attMapel || 'mapel')}_${this.attDate}_P${this.attPertemuan}.csv`);
+      const namaStatus = k => { const a = this.ABSEN.find(x => x.k === k); return a ? tr(a.id, a.en) : ''; };
+      const rows = [[tr('No', 'No'), tr('Nama', 'Name'), 'NISN', 'NIS', tr('Status', 'Status'), tr('Keterangan', 'Note')]];
+      students.forEach((s, i) => rows.push([i + 1, s.nama, s.nisn || '', s.nis || '', draft[s.id] === 'H' ? '✓' : (draft[s.id] || ''), namaStatus(draft[s.id])]));
+      downloadTableXLSX(rows, `absensi_${(cls?.nama || 'kelas').replace(/\s+/g, '_')}_${slug(this.attMapel || 'mapel')}_${this.attDate}_P${this.attPertemuan}`, {
+        title: [tr('DAFTAR HADIR SISWA', 'ATTENDANCE LIST'),
+                `${tr('Kelas', 'Class')}: ${cls?.nama || ''}   ·   ${tr('Mapel', 'Subject')}: ${this.attMapel || ''}`,
+                `${tr('Tanggal', 'Date')}: ${fmtDate(this.attDate, { weekday: true })}   ·   ${tr('Pertemuan ke-', 'Meeting #')}${this.attPertemuan}`],
+        sheet: tr('Absensi', 'Attendance')
+      });
     };
 
     $('#kopAtt', el) && ($('#kopAtt', el).onclick = () => Kop.modal());
@@ -1041,6 +1056,7 @@ const Teacher = {
       this.hadirBulan = e.target.value || todayStr().slice(0, 7);
     });
     $('#printHadirAbs', el) && ($('#printHadirAbs', el).onclick = () => { const w = openPrintWindow(); if (w) this._printDaftarHadir(cls, students, { mode: 'mapel', mapel: this.attMapel, guruId: DB.user.id }, w); });
+    $('#xlsHadirAbs', el) && ($('#xlsHadirAbs', el).onclick = () => this._printDaftarHadir(cls, students, { mode: 'mapel', mapel: this.attMapel, guruId: DB.user.id, excel: true }));
 
     $('#printAtt', el) && ($('#printAtt', el).onclick = () => {
       const namaStatus = k => { const a = this.ABSEN.find(x => x.k === k); return a ? tr(a.id, a.en) : '-'; };
@@ -1102,10 +1118,13 @@ const Teacher = {
     });
 
     const avgCols = columns.filter(c => c.avg !== false); // default semua dihitung
+    // Rata2 = jumlah nilai ÷ jumlah kolom yang dicentang (nilai kosong dihitung 0),
+    // bukan ÷ jumlah nilai yang sudah diinput.
     const avgOf = sid => {
+      if (!avgCols.length) return null;
       const vals = avgCols.map(c => scores[sid]?.[c.id]).filter(v => v !== undefined && v !== null && v !== '');
       if (!vals.length) return null;
-      return Math.round(vals.reduce((s, v) => s + (+v || 0), 0) / vals.length * 10) / 10;
+      return Math.round(vals.reduce((s, v) => s + (+v || 0), 0) / avgCols.length * 10) / 10;
     };
     const minKkm = columns.length ? Math.min(...columns.map(c => +c.kkm || 0)) : 0;
 
@@ -1113,7 +1132,7 @@ const Teacher = {
       ${this._classBar(activeCls)}
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px;">
         <button class="btn btn-primary btn-sm" id="addCol" style="margin-bottom:1px;"><ion-icon name="add"></ion-icon> ${tr('Kolom Nilai', 'Grade Column')}</button>
-        <button class="btn btn-sm" id="exportGrade" style="margin-bottom:1px;"><ion-icon name="download-outline"></ion-icon> ${tr('Ekspor CSV', 'Export CSV')}</button>
+        <button class="btn btn-sm" id="exportGrade" style="margin-bottom:1px;"><ion-icon name="download-outline"></ion-icon> ${tr('Ekspor Excel', 'Export Excel')}</button>
         <button class="btn btn-sm" id="printGrade" style="margin-bottom:1px;"><ion-icon name="print-outline"></ion-icon> PDF</button>
         ${Kop.btnHTML('kopGrade')}
       </div>
@@ -1195,7 +1214,10 @@ const Teacher = {
       const header = [tr('No', 'No'), tr('Nama', 'Name'), ...columns.map(c => `${c.nama} (KKM ${+c.kkm || 0})`), tr('Rata2', 'Avg')];
       const rows = [header];
       students.forEach((s, i) => rows.push([i + 1, s.nama, ...columns.map(c => scores[s.id]?.[c.id] ?? ''), avgOf(s.id) ?? '']));
-      downloadCSV(rows, `nilai_${(cls?.nama || 'kelas').replace(/\s+/g, '_')}.csv`);
+      downloadTableXLSX(rows, `nilai_${(cls?.nama || 'kelas').replace(/\s+/g, '_')}`, {
+        title: [tr('DAFTAR NILAI', 'GRADE LIST'), `${tr('Mapel', 'Subject')}: ${this.mapel || ''}   ·   ${tr('Kelas', 'Class')}: ${cls?.nama || ''}`],
+        sheet: tr('Nilai', 'Grades')
+      });
     });
 
     $('#kopGrade', el) && ($('#kopGrade', el).onclick = () => Kop.modal());
@@ -1212,8 +1234,13 @@ const Teacher = {
         ]
       });
       const th = `<tr><th>No</th><th>${tr('Nama', 'Name')}</th>${columns.map(c => `<th>${esc(c.nama)}<br><small>KKM ${+c.kkm || 0}</small></th>`).join('')}<th>${tr('Rata2', 'Avg')}</th></tr>`;
-      const body = students.map((s, i) => `<tr><td class="center">${i + 1}</td><td>${esc(s.nama)}</td>${columns.map(c => { const v = scores[s.id]?.[c.id]; const below = v !== undefined && v !== '' && +v < (+c.kkm || 0); return `<td class="center ${below ? 'red' : ''}">${v ?? '-'}</td>`; }).join('')}<td class="center">${avgOf(s.id) ?? '-'}</td></tr>`).join('');
-      printHTML(`Nilai ${cls?.nama || ''}`, `${head}<table><thead>${th}</thead><tbody>${body}</tbody></table>`);
+      const body = students.map((s, i) => `<tr><td class="center">${i + 1}</td><td class="nm">${esc(s.nama)}</td>${columns.map(c => { const v = scores[s.id]?.[c.id]; const below = v !== undefined && v !== '' && +v < (+c.kkm || 0); return `<td class="center ${below ? 'red' : ''}">${v ?? '-'}</td>`; }).join('')}<td class="center">${avgOf(s.id) ?? '-'}</td></tr>`).join('');
+      // Daftar nilai dicetak SELALU 1 halaman A4 (permintaan sekolah) — lihat fitOnePage() di js/utils.js.
+      printHTML(`Nilai ${cls?.nama || ''}`, `
+        <style>
+          table.nilai th,table.nilai td{padding:3px 5px;font-size:11px;}
+          table.nilai td.nm{white-space:nowrap;}
+        </style>` + fitOnePage(`${head}<table class="nilai"><thead>${th}</thead><tbody>${body}</tbody></table>`));
     });
   },
 
@@ -1287,7 +1314,7 @@ const Teacher = {
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px;">
         <button class="btn btn-primary btn-sm" id="addJurnal" style="margin-bottom:1px;"><ion-icon name="add"></ion-icon> ${tr('Jurnal Baru', 'New Journal')}</button>
         ${journals.length ? `
-          <button class="btn btn-sm" id="exportJurnal" style="margin-bottom:1px;"><ion-icon name="download-outline"></ion-icon> ${tr('Ekspor CSV', 'Export CSV')}</button>
+          <button class="btn btn-sm" id="exportJurnal" style="margin-bottom:1px;"><ion-icon name="download-outline"></ion-icon> ${tr('Ekspor Excel', 'Export Excel')}</button>
           <button class="btn btn-sm" id="printJurnal" style="margin-bottom:1px;"><ion-icon name="print-outline"></ion-icon> ${tr('PDF Jurnal', 'Journal PDF')}</button>` : ''}
         ${Kop.btnHTML('kopJurnal')}
       </div>
@@ -1301,6 +1328,9 @@ const Teacher = {
           ${jmlSiswa ? `
             <button class="btn btn-sm" id="printHadir" style="margin-bottom:1px;">
               <ion-icon name="grid-outline"></ion-icon> ${tr('PDF Daftar Hadir', 'Attendance PDF')}
+            </button>
+            <button class="btn btn-sm" id="xlsHadir" style="margin-bottom:1px;">
+              <ion-icon name="document-outline"></ion-icon> Excel
             </button>` : ''}
           <span class="hd-hint">${tr('Memakai bulan ini: jurnal tercetak satu baris per pertemuan yang sudah diisi (plus beberapa baris kosong untuk ditulis tangan); daftar hadir memakai kolom tanggal 1-31 untuk mapel yang kamu ampu (kosong di tanggal tanpa pertemuan) + blok tanda tangan.',
                                       "Uses this month: the journal prints one row per meeting already entered (plus a few blank rows for handwriting); the attendance sheet uses date columns 1-31 for your subject (blank on dates without a meeting) + a signature block.")}</span>
@@ -1358,6 +1388,7 @@ const Teacher = {
       this.hadirBulan = e.target.value || todayStr().slice(0, 7);
     });
     $('#printHadir', el) && ($('#printHadir', el).onclick = () => { const w = openPrintWindow(); if (w) this._printDaftarHadir(activeCls, students, { mode: 'mapel', mapel: DB.user.mapel, guruId: DB.user.id }, w); });
+    $('#xlsHadir', el) && ($('#xlsHadir', el).onclick = () => this._printDaftarHadir(activeCls, students, { mode: 'mapel', mapel: DB.user.mapel, guruId: DB.user.id, excel: true }));
 
     $('#exportJurnal', el) && ($('#exportJurnal', el).onclick = () => {
       const rows = [[
@@ -1370,7 +1401,7 @@ const Teacher = {
         j.judul || '', j.materi || '', j.hadir ?? '',
         j.hadir != null && jmlSiswa ? Math.max(0, jmlSiswa - j.hadir) : ''
       ]));
-      downloadCSV(rows, `${namaFile}.csv`);
+      downloadTableXLSX(rows, `${namaFile}`);
     });
 
     // PDF meniru form resmi "JURNAL GURU": kop sekolah, baris Mata Pelajaran &
@@ -1406,9 +1437,12 @@ const Teacher = {
       // ("Minggu, 12 Juli 2026") lebih panjang dari perkiraan awal & sempat
       // terpotong tanpa "…" (mentah) saat dicetak; sisanya diambil dari kolom
       // materi yang sudah aman terpotong dgn ellipsis (lihat .jrn-line).
+      // Landscape (permintaan sekolah, Des 2026): kolom uraian materi dapat
+      // porsi terbesar sehingga judul + materi tak lagi terpotong "…" di
+      // kertas tegak yang sempit.
       const cols = `<colgroup>
-        <col style="width:4%"><col style="width:20%"><col style="width:6%"><col style="width:20%">
-        <col style="width:8%"><col style="width:7%"><col style="width:7%"><col style="width:11%"><col style="width:17%">
+        <col style="width:4%"><col style="width:14%"><col style="width:5%"><col style="width:35%">
+        <col style="width:7%"><col style="width:6%"><col style="width:6%"><col style="width:9%"><col style="width:14%">
       </colgroup>`;
       const th = `<tr>
         <th>${tr('No', 'No')}</th>
@@ -1427,7 +1461,7 @@ const Teacher = {
           <td class="center">${noAwal + i + 1}</td>
           <td class="jrn-date">${j.tanggal ? fmtDate(j.tanggal, { weekday: true }) : ''}</td>
           <td class="center">${j.pertemuan ?? ''}</td>
-          <td><b class="jrn-line">${esc(j.judul || '')}</b>${j.materi ? `<div class="jrn-line">${esc(j.materi)}</div>` : ''}</td>
+          <td><b class="jrn-line">${esc(j.judul || '')}</b>${j.materi ? `<div class="jrn-line jrn-materi">${esc(j.materi)}</div>` : ''}</td>
           <td class="center">${jmlSiswa || ''}</td>
           <td class="center">${j.hadir ?? ''}</td>
           <td class="center">${tidakHadir(j)}</td>
@@ -1453,11 +1487,14 @@ const Teacher = {
 
       printHTML(`Jurnal ${activeCls?.nama || ''} ${bulan}`, `
         <style>
+          /* Materi boleh 2 baris (dipotong "…" setelahnya) — kertas landscape
+             cukup lebar, jadi uraian singkat biasanya muat utuh. */
+          table td .jrn-line.jrn-materi{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:10.5px;line-height:1.3;}
           /* Semua baris (isi maupun kosong) dipatok tinggi yang SAMA persis, cukup
              tinggi untuk ditulis tangan (baris kosong) dan untuk judul+materi 2 baris
              (baris isi). Materi yang kepanjangan dipotong 1 baris dgn ellipsis (bukan
              melebarkan tinggi barisnya) — supaya tabel isi & kosong tetap rapi sejajar. */
-          table td{height:40px;overflow:hidden;}
+          table.jrn-tbl td{height:44px;overflow:hidden;}
           table td .jrn-line{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
           /* Kolom Hari/tanggal: satu baris, dipotong dgn "…" kalau kombinasi
              nama hari+bulan terpanjang (mis. "Selasa, 30 September 2026")
@@ -1468,12 +1505,12 @@ const Teacher = {
              melewati batas kertas — kolom terakhir (Ket./TTD) jadi terpotong
              saat dicetak/PDF. Beri sedikit ruang aman dengan lebar 99%. */
           table.jrn-tbl{width:99%;}
-        </style>
+        </style>` + fitOnePage(`
         ${kop}<table class="jrn-tbl" style="table-layout:fixed;">${cols}<thead>${th}</thead><tbody>${isiRows}${kosongRows}</tbody></table>
         <p class="muted" style="margin-top:8px;">
           ${tr('Baris kosong di bagian bawah bisa diisi tangan untuk pertemuan lain di bulan ini.',
                'The blank rows at the bottom may be filled in by hand for other meetings this month.')}
-        </p>`);
+        </p>`, { landscape: true }));
     });
 
     $$('[data-edit]', el).forEach(b => b.onclick = () => this._jurnalModal(tersimpan.find(j => j.id === b.dataset.edit), classes));
@@ -1663,10 +1700,64 @@ const Teacher = {
     // garis titik-titik untuk diisi tangan.
     const kota = k.kota || '…………………';
 
+    // Ekspor Excel (.xlsx) — tata letak sama dengan PDF: kop, judul 3 baris,
+    // keterangan, grid tanggal, legenda & tanda tangan. Lihat downloadXLSX().
+    if (opts.excel) {
+      const nCol = 4 + hari.length, last = _xlsxCol(nCol - 1);
+      const R = [], M = [];
+      const full = (v, s) => { M.push(`A${R.length + 1}:${last}${R.length + 1}`); R.push([{ v, s }]); };
+      if (k.lembaga) full(k.lembaga, 'b');
+      if (k.sekolah) full(k.sekolah, 'title');
+      if (k.alamat) full(k.alamat, 'small');
+      if (k.kontak) full(k.kontak, 'small');
+      R.push([]);
+      full(tr(`DAFTAR HADIR SISWA SEMESTER ${semester}`, `STUDENT ATTENDANCE — ${semester} SEMESTER`), 'h2');
+      if (k.sekolah) full(k.sekolah, 'h2');
+      full(`${tr('TAHUN PELAJARAN', 'ACADEMIC YEAR')} ${tapel}`, 'h2');
+      R.push([]);
+      // Keterangan di sisi kanan, seperti form PDF.
+      const metaCol = Math.max(4, nCol - 8);
+      [[tr('Bulan', 'Month'), `${BULAN[bln - 1]} ${thn}`], [tr('Kelas', 'Class'), cls?.nama || ''],
+       mode === 'mapel' && opts.mapel ? [tr('Mapel', 'Subject'), opts.mapel] : null, [tr('Wali Kelas', 'Homeroom'), wali]]
+        .filter(Boolean).forEach(([l, v]) => {
+          const row = []; row[metaCol] = l; row[metaCol + 3] = { v: `: ${v}`, s: 'b' };
+          M.push(`${_xlsxCol(metaCol)}${R.length + 1}:${_xlsxCol(metaCol + 2)}${R.length + 1}`, `${_xlsxCol(metaCol + 3)}${R.length + 1}:${last}${R.length + 1}`);
+          R.push(row);
+        });
+      R.push([]);
+      const h1 = R.length + 1;
+      R.push([{ v: 'No', s: 'th' }, { v: 'NISN', s: 'th' }, { v: tr('INDUK', 'STUDENT ID'), s: 'th' }, { v: tr('NAMA', 'NAME'), s: 'th' },
+              { v: tr('Tanggal', 'Date'), s: 'th' }, ...hari.slice(1).map(() => ({ v: '', s: 'th' }))]);
+      R.push([{ v: '', s: 'th' }, { v: '', s: 'th' }, { v: '', s: 'th' }, { v: '', s: 'th' },
+              ...hari.map(d => ({ v: d, s: kelasHari(d) ? 'sun' : 'th' }))]);
+      ['A', 'B', 'C', 'D'].forEach(c => M.push(`${c}${h1}:${c}${h1 + 1}`));
+      M.push(`E${h1}:${last}${h1}`);
+      students.forEach((s, i) => R.push([
+        { v: i + 1, s: 'tdc' }, { v: s.nisn || '', s: 'tdc' }, { v: s.nis || '', s: 'tdc' }, { v: s.nama, s: 'td' },
+        ...hari.map(d => { const v = isi(d, s); return { v, s: v && v !== '✓' ? 'red' : (kelasHari(d) ? 'sun' : 'tdc') }; })
+      ]));
+      R.push([]);
+      R.push([{ v: `✓ = ${tr('Hadir', 'Present')} · ` + this.ABSEN.filter(a => a.k !== 'H').map(a => `${a.k} = ${tr(a.id, a.en)}`).join(' · '), s: 'small' }]);
+      R.push([{ v: tr('Kotak kosong = belum ada catatan absensi pada tanggal itu (boleh diisi tangan).', 'An empty box = no attendance record on that date.'), s: 'small' }]);
+      // Blok tanda tangan di kanan.
+      const ttdCol = Math.max(4, nCol - 10), ttd = (v, s) => {
+        const row = []; row[ttdCol] = { v, s }; M.push(`${_xlsxCol(ttdCol)}${R.length + 1}:${last}${R.length + 1}`); R.push(row);
+      };
+      R.push([]);
+      ttd(`${kota}, ${fmtDate(todayStr())}`, 'c');
+      ttd(tr('Guru Mapel', 'Subject Teacher'), 'c');
+      R.push([]); R.push([]); R.push([]);
+      ttd(DB.user?.nama || '', 'u');
+      downloadXLSX({
+        rows: R, merges: M, landscape: true, sheet: `${cls?.nama || ''} ${bulan}`,
+        cols: [5, 13, 11, 32, ...hari.map(() => 3.6)]
+      }, `daftar_hadir_${(cls?.nama || 'kelas').replace(/\s+/g, '_')}_${mode === 'mapel' ? slug(opts.mapel || 'mapel') + '_' : ''}${bulan}`);
+      return;
+    }
+
     printHTML(`${tr('Daftar Hadir', 'Attendance')} ${cls?.nama || ''} ${bulan}`, `
       <style>
         /* Daftar hadir butuh 31 kolom tanggal → kertas mendatar. */
-        @page{size:A4 landscape;margin:10mm;}
 
         table.hd th,table.hd td{padding:2px 1px;font-size:10px;text-align:center;}
         table.hd td.hd-nama{text-align:left;padding:2px 5px;font-size:10.5px;white-space:nowrap;overflow:hidden;}
@@ -1689,7 +1780,7 @@ const Teacher = {
         .hd-ket{font-size:10.5px;line-height:1.6;flex:1;}
         .hd-ttd{font-family:"Times New Roman",Times,serif;text-align:center;font-size:11.5px;line-height:1.55;padding-right:24px;white-space:nowrap;}
         .ttd-nama{margin-top:46px;font-weight:bold;text-decoration:underline;text-underline-offset:2px;}
-      </style>
+      </style>` + fitOnePage(`
       ${kop}
       ${judulBesar}
       <div class="hd-meta-right"><table class="kop-meta">${metaRows}</table></div>
@@ -1719,7 +1810,7 @@ const Teacher = {
           ${tr('Guru Mapel', 'Subject Teacher')}
           <div class="ttd-nama">${esc(DB.user?.nama || '')}</div>
         </div>
-      </div>`, w);
+      </div>`, { landscape: true }), w);
   },
 
   /* ---- PDF "DAFTAR HADIR" HARIAN (satu tanggal) — khusus wali kelas ----
@@ -2760,6 +2851,7 @@ const Teacher = {
         <button class="btn btn-sm" id="waPrint" style="margin-bottom:1px;">
           <ion-icon name="grid-outline"></ion-icon> ${tr('PDF Daftar Hadir Bulanan', 'Monthly Attendance PDF')}
         </button>
+        <button class="btn btn-sm" id="waXls" style="margin-bottom:1px;"><ion-icon name="document-outline"></ion-icon> Excel</button>
         <span class="hd-hint">${tr('PDF memakai kesimpulan harian lintas-mapel, sesuai form cetak sekolah.', 'PDF uses the cross-subject daily conclusion, matching the school form.')}</span>
       </div>
 
@@ -2817,6 +2909,7 @@ const Teacher = {
       this.render(this._el);
     });
     $('#waPrint', el) && ($('#waPrint', el).onclick = () => { const w = openPrintWindow(); if (w) this._printDaftarHadir(cls, students, { mode: 'harian' }, w); });
+    $('#waXls', el) && ($('#waXls', el).onclick = () => this._printDaftarHadir(cls, students, { mode: 'harian', excel: true }));
     $('#waTanggal', el) && ($('#waTanggal', el).onchange = e => { this.hadirTanggal = e.target.value || todayStr(); });
     $('#waPrintHarian', el) && ($('#waPrintHarian', el).onclick = () => { const w = openPrintWindow(); if (w) this._printDaftarHadirHarian(cls, students, this.hadirTanggal, w); });
     $('#waKop', el) && ($('#waKop', el).onclick = () => Kop.modal(() => this.render(this._el)));
@@ -2921,7 +3014,7 @@ const Teacher = {
       ${this._classBar(activeCls)}
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px;">
         <div class="field" style="margin:0;"><label>${tr('Tanggal Pantauan', 'Monitoring Date')}</label><input type="date" class="input" id="ibDate" value="${this.ibadahDate}" style="max-width:170px;"></div>
-        <button class="btn btn-sm" id="exportIbadah" style="margin-bottom:1px;"><ion-icon name="download-outline"></ion-icon> ${tr('CSV Hari Ini', "Today's CSV")}</button>
+        <button class="btn btn-sm" id="exportIbadah" style="margin-bottom:1px;"><ion-icon name="download-outline"></ion-icon> ${tr('Excel Hari Ini', "Today's Excel")}</button>
         <span id="ibStatus" style="font-size:.78rem;color:var(--text-3);align-self:center;">
           <ion-icon name="sync-outline" style="vertical-align:-2px;"></ion-icon> ${tr('auto-refresh 10 detik', 'auto-refresh 10s')}
         </span>
@@ -2946,7 +3039,7 @@ const Teacher = {
             <input type="month" class="input" id="ibBulan" value="${this.ibadahBulan}" style="max-width:180px;">
           </div>
           <button class="btn btn-sm" id="printIbadah" style="margin-bottom:1px;"><ion-icon name="print-outline"></ion-icon> ${tr('PDF Rekap', 'Recap PDF')}</button>
-          <button class="btn btn-sm" id="csvIbadah" style="margin-bottom:1px;"><ion-icon name="download-outline"></ion-icon> ${tr('CSV Rekap', 'Recap CSV')}</button>
+          <button class="btn btn-sm" id="csvIbadah" style="margin-bottom:1px;"><ion-icon name="download-outline"></ion-icon> ${tr('Excel Rekap', 'Recap Excel')}</button>
           ${Kop.btnHTML('kopIbadah')}
           <span class="hd-hint">${tr('Ketuk kotak tanggal untuk menandai/mengoreksi status. Persentase dihitung otomatis.',
                                       'Tap a date box to mark/correct the status. Percentages are calculated automatically.')}</span>
@@ -3121,7 +3214,7 @@ const Teacher = {
     if (exp) {
       exp.onclick = () => {
         const cls = Teacher._activeClsNama || 'kelas';
-        downloadCSV(csvRows, `ibadah_${cls.replace(/\s+/g, '_')}_${tanggal}.csv`);
+        downloadTableXLSX(csvRows, `ibadah_${cls.replace(/\s+/g, '_')}_${tanggal}`);
         toast(tr('Data ibadah diekspor 📊', 'Worship data exported 📊'));
       };
     }
@@ -3393,7 +3486,7 @@ const Teacher = {
         wajib ? Math.round(ya / wajib * 100) + '%' : ''
       ]);
     }));
-    downloadCSV(rows, `rekap_ibadah_${(cls?.nama || 'kelas').replace(/\s+/g, '_')}_${bulan}.csv`);
+    downloadTableXLSX(rows, `rekap_ibadah_${(cls?.nama || 'kelas').replace(/\s+/g, '_')}_${bulan}`);
     toast(tr('Rekap ibadah diekspor 📊', 'Worship recap exported 📊'));
   },
 
@@ -3493,7 +3586,7 @@ const Teacher = {
       ${this._classBar(activeCls)}
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px;">
         <div class="field" style="margin:0;"><label>${tr('Tanggal Pantauan', 'Monitoring Date')}</label><input type="date" class="input" id="healthDate" value="${this.healthDate}" style="max-width:170px;"></div>
-        <button class="btn btn-sm" id="exportHealth" style="margin-bottom:1px;"><ion-icon name="download-outline"></ion-icon> ${tr('Ekspor CSV', 'Export CSV')}</button>
+        <button class="btn btn-sm" id="exportHealth" style="margin-bottom:1px;"><ion-icon name="download-outline"></ion-icon> ${tr('Ekspor Excel', 'Export Excel')}</button>
         <span id="healthStatus" style="font-size:.78rem;color:var(--text-3);align-self:center;">
           <ion-icon name="sync-outline" style="vertical-align:-2px;"></ion-icon> ${tr('auto-refresh 10 detik', 'auto-refresh 10s')}
         </span>
@@ -3681,7 +3774,7 @@ const Teacher = {
     if (exp) {
       exp.onclick = () => {
         const cls = Teacher._activeClsNama || 'kelas';
-        downloadCSV(csvRows, `kesehatan_${cls.replace(/\s+/g, '_')}_${tanggal}.csv`);
+        downloadTableXLSX(csvRows, `kesehatan_${cls.replace(/\s+/g, '_')}_${tanggal}`);
         toast(tr('Data kesehatan diekspor 📊', 'Health data exported 📊'));
       };
     }

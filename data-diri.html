@@ -51,7 +51,6 @@
       let user = null;
       try { user = await UmumAuth.init(); } catch (_) { user = null; }
       if (!user) return location.replace('register.html');
-      if (!user.pekerjaan) return location.replace('pilih-pekerjaan.html');
       if (UmumAuth.hasDataDiri(user)) return location.replace('umum-app.html');
       DataDiriView.render(user);
     });

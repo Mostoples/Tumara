@@ -90,8 +90,8 @@ body {
 /* Scrollbar disembunyikan — scroll tetap berfungsi normal.
    KECUALI .table-wrap (tabel data), yang dikecualikan dari selector ini supaya
    aturan penyembunyi di bawah tidak beradu dengan styling scrollbar-nya. */
-*:not(.table-wrap) { scrollbar-width: none; -ms-overflow-style: none; }
-*:not(.table-wrap)::-webkit-scrollbar { width: 0; height: 0; display: none; }
+*:not(.table-wrap):not(:root):not(.sidebar) { scrollbar-width: none; -ms-overflow-style: none; }
+*:not(.table-wrap):not(:root):not(.sidebar)::-webkit-scrollbar { width: 0; height: 0; display: none; }
 
 /* Scrollbar horizontal tabel — SELALU tampil, tidak memudar saat dilepas.
    Scrollbar native itu bertipe "overlay" (muncul hanya saat digeser). Dengan
@@ -101,11 +101,25 @@ body {
    membuat seluruh style ::-webkit-scrollbar diabaikan. */
 @supports not selector(::-webkit-scrollbar) {
   .table-wrap { scrollbar-width: auto; scrollbar-color: var(--text-3) var(--surface-2); }
+  :root, .sidebar { scrollbar-width: thin; scrollbar-color: var(--text-3) var(--surface-2); }
 }
 .table-wrap::-webkit-scrollbar { width: 10px; height: 10px; }
 .table-wrap::-webkit-scrollbar-track { background: var(--surface-2); border-radius: 99px; }
 .table-wrap::-webkit-scrollbar-thumb { background: var(--text-3); border-radius: 99px; }
 .table-wrap::-webkit-scrollbar-thumb:hover { background: var(--text-2); }
+
+/* Scrollbar halaman (beranda dll.) & sidebar — tampil permanen di desktop
+   (permintaan sekolah: laptop tanpa layar sentuh perlu tahu halaman bisa
+   digulir). Di mobile (≤860px, sidebar diganti bottom-nav) tetap disembunyikan. */
+:root::-webkit-scrollbar { width: 10px; }
+.sidebar::-webkit-scrollbar { width: 6px; }
+:root::-webkit-scrollbar-track, .sidebar::-webkit-scrollbar-track { background: var(--surface-2); }
+:root::-webkit-scrollbar-thumb, .sidebar::-webkit-scrollbar-thumb { background: var(--text-3); border-radius: 99px; }
+:root::-webkit-scrollbar-thumb:hover, .sidebar::-webkit-scrollbar-thumb:hover { background: var(--text-2); }
+@media (max-width: 860px) {
+  :root { scrollbar-width: none; }
+  :root::-webkit-scrollbar { width: 0; display: none; }
+}
 
 ion-icon { pointer-events: none; flex-shrink: 0; }
 
@@ -121,6 +135,8 @@ ion-icon { pointer-events: none; flex-shrink: 0; }
   background: var(--surface);
   border-right: 1px solid var(--border);
   z-index: 40;
+  /* Menu bisa lebih tinggi dari layar laptop → sidebar digulir sendiri. */
+  overflow-y: auto; overflow-x: hidden;
 }
 
 .sidebar-logo { display: flex; align-items: center; gap: 12px; padding: 4px 10px 22px; }
@@ -138,7 +154,7 @@ ion-icon { pointer-events: none; flex-shrink: 0; }
 .logo-text { font-weight: 800; font-size: 1.25rem; letter-spacing: -.02em; }
 .logo-tag { font-size: .72rem; color: var(--text-3); font-weight: 500; }
 
-.sidebar-nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.sidebar-nav { display: flex; flex-direction: column; gap: 4px; flex: 1 0 auto; }
 
 .nav-link {
   display: flex; align-items: center; gap: 13px;
@@ -1454,12 +1470,14 @@ ion-icon { pointer-events: none; flex-shrink: 0; }
 }
 .data-table input.cell-input:focus { outline: none; border-color: var(--brand); }
 
-/* Buku nilai: tinggi dibatasi supaya scrollbar horizontal tetap di layar
+/* Buku nilai & absensi: tinggi dibatasi supaya scrollbar horizontal tetap di layar
    walau siswanya banyak. Header ikut menempel di atas. */
-.table-wrap.gradebook { overflow: auto; max-height: 65vh; max-height: 65dvh; }
+.table-wrap.gradebook,
+.table-wrap.absen-wrap { overflow: auto; max-height: 65vh; max-height: 65dvh; }
 /* Header wajib opaque: var(--brand-soft) semi-transparan, jadi dilapisi di atas
    warna solid supaya angka yang digulir tidak tembus. */
-.table-wrap.gradebook thead th {
+.table-wrap.gradebook thead th,
+.table-wrap.absen-wrap thead th {
   z-index: 2; background-color: var(--surface);
   background-image: linear-gradient(var(--brand-soft), var(--brand-soft));
 }
@@ -2133,3 +2151,74 @@ ion-icon { pointer-events: none; flex-shrink: 0; }
 .ib-rw td.ib-st-haid  { color: var(--prod); font-weight: 800; }
 .ib-rw td.ib-st-absen { color: var(--fin); font-weight: 800; }
 .ib-rw-kosong { color: var(--text-3); }
+
+
+/* ============ PRODUKTIVITAS PER PEKERJAAN (js/views/produktif.js) ============ */
+.pk-hub-head { margin-bottom: 18px; }
+.pk-hub-head h2 { font-size: 1.25rem; font-weight: 800; letter-spacing: -.01em; }
+.pk-hub-head p { color: var(--text-3); font-size: .88rem; margin-top: 4px; }
+.pk-role-grid .job-card { padding: 22px 12px 18px; gap: 10px; }
+.pk-role-desc { font-size: .76rem; color: var(--text-3); line-height: 1.35; }
+.pk-alert { top: -8px; right: 8px; }
+.pk-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.pk-role-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.pk-desc { display: flex; gap: 8px; align-items: flex-start; font-size: .85rem; color: var(--text-3); margin: -6px 0 16px; }
+.pk-desc ion-icon { font-size: 1.05rem; margin-top: 2px; color: var(--prod); }
+.pk-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.pk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pk-month { width: auto; max-width: 190px; }
+.pk-list { display: flex; flex-direction: column; gap: 10px; }
+
+.pk-item { align-items: flex-start; }
+.pk-item .task-check { margin-top: 2px; flex-shrink: 0; }
+.pk-title { font-weight: 700; font-size: .92rem; overflow-wrap: anywhere; }
+.pk-done .pk-title { text-decoration: line-through; color: var(--text-3); }
+.pk-metas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 5px; }
+.pk-meta { display: inline-flex; align-items: center; gap: 4px; font-size: .76rem; color: var(--text-3); }
+.pk-body { font-size: .8rem; color: var(--text-2); margin-top: 6px; white-space: pre-line; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.pk-link { display: inline-flex; align-items: center; gap: 4px; font-size: .78rem; margin-top: 6px; color: var(--info); overflow-wrap: anywhere; }
+.pk-next { flex-shrink: 0; white-space: nowrap; }
+
+.pk-cl { margin-top: 8px; padding: 8px 10px; background: var(--surface-2); border-radius: 10px; }
+.pk-cl-head { font-size: .72rem; font-weight: 700; color: var(--text-3); margin-bottom: 4px; }
+.pk-cl-row { display: flex; align-items: center; gap: 8px; font-size: .82rem; padding: 3px 0; cursor: pointer; }
+.pk-cl-row input { width: 16px; height: 16px; accent-color: var(--prod); flex-shrink: 0; }
+.pk-cl-row.done span { text-decoration: line-through; color: var(--text-3); }
+
+.pk-group { margin-bottom: 14px; }
+.pk-group-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: .9rem; }
+.pk-group-head span { font-size: .78rem; color: var(--text-3); font-weight: 600; }
+
+.pk-sum { margin-bottom: 14px; }
+.pk-num { font-size: 1.3rem; font-weight: 800; margin: 4px 0 6px; letter-spacing: -.01em; }
+.pk-num small { font-size: .78rem; color: var(--text-3); font-weight: 600; }
+.pk-bar { display: grid; grid-template-columns: 140px 1fr auto; align-items: center; gap: 10px; font-size: .8rem; margin-bottom: 8px; }
+.pk-warn { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius-sm);
+  background: var(--danger-soft); color: var(--danger); font-size: .85rem; margin-bottom: 14px; }
+.pk-warn ion-icon { font-size: 1.3rem; flex-shrink: 0; }
+.pk-stepper { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.pk-stepper b { min-width: 52px; text-align: center; }
+.pk-stepper small { font-weight: 500; color: var(--text-3); }
+.pk-metric { cursor: pointer; }
+
+.pk-week { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.pk-day { padding: 14px 16px; margin-bottom: 10px; }
+.pk-week .pk-day { margin-bottom: 0; }
+.pk-day.today { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-soft); }
+.pk-day-head { font-weight: 800; font-size: .88rem; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pk-slot { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; border-top: 1px dashed var(--border); cursor: pointer; font-size: .85rem; }
+.pk-slot:first-of-type { border-top: none; }
+.pk-time { font-size: .76rem; font-weight: 700; color: var(--prod); white-space: nowrap; min-width: 76px; }
+.pk-days { display: flex; flex-wrap: wrap; gap: 6px; }
+.pk-past { margin-top: 10px; font-size: .85rem; }
+.pk-past summary { cursor: pointer; color: var(--text-3); font-weight: 600; margin-bottom: 6px; }
+.pk-menu-grid { align-items: start; }
+
+@media (max-width: 860px) {
+  .pk-bar { grid-template-columns: 100px 1fr auto; }
+  .pk-item { flex-wrap: wrap; }
+  .pk-next { margin-left: 38px; }
+}
+.pk-slot .pk-meta { display: block; margin-top: 2px; }

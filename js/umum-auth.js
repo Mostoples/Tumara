@@ -18,9 +18,24 @@
    selama masa transisi.)
    ============================================================ */
 
+/* Sejak 2026-12: akun umum TIDAK lagi memilih pekerjaan — setiap akun bisa
+   memakai modul SEMUA pekerjaan (banyak orang punya lebih dari satu
+   pekerjaan). Daftar ini disuntikkan ke profil saat dimuat (tidak disimpan
+   ke Firestore), jadi semua kode yang membaca pekerjaan/pekerjaanList
+   (dashboard, Kelas guru, Log Kerja, saran tugas/kebiasaan) otomatis
+   menampilkan semuanya. `pekerjaan` yang terisi juga tetap jadi penanda
+   "jalur umum" (vs siswa) di view bersama. Harus sinkron dengan key JOBS
+   di js/views/job-select.js (tanpa "lainnya"). */
+const UMUM_ALL_JOBS = ['guru', 'entrepreneur', 'irt', 'pelajar', 'karyawan', 'pns',
+  'nakes', 'freelancer', 'tani-nelayan', 'pedagang', 'pengemudi'];
+
 const UmumAuth = {
   fb: null,
   user: null,
+
+  _withAllJobs(u) {
+    return { ...u, pekerjaan: UMUM_ALL_JOBS[0], pekerjaanList: [...UMUM_ALL_JOBS] };
+  },
 
   async _load() {
     if (this.fb) return this.fb;
@@ -67,10 +82,10 @@ const UmumAuth = {
     if (!existing) {
       const profile = { ...account, pekerjaan: null, pekerjaanList: [], dibuatPada: new Date().toISOString() };
       await F.setDoc(ref, profile);
-      return { id: fbUser.uid, ...profile };
+      return this._withAllJobs({ id: fbUser.uid, ...profile });
     }
     await F.setDoc(ref, account, { merge: true });
-    return { id: fbUser.uid, ...existing, ...account };
+    return this._withAllJobs({ id: fbUser.uid, ...existing, ...account });
   },
 
   async loginGoogle() {

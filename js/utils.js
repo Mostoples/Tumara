@@ -442,6 +442,163 @@ function downloadCSV(rows, filename) {
   triggerDownload(blob, filename);
 }
 
+/* ============================================================
+   Ekspor Excel (.xlsx) ASLI — tanpa library.
+   ------------------------------------------------------------
+   CSV ber-koma dibuka Excel ber-locale Indonesia (pemisah daftar ";")
+   sebagai SATU kolom panjang ("No,Nama,NIS,…" di sel A1). File .xlsx
+   selalu terbuka sebagai tabel di Excel/LibreOffice/Google Sheets apa
+   pun locale-nya. Berkas dibangun sendiri: beberapa XML SpreadsheetML
+   dibungkus ZIP tanpa kompresi (metode "store") + CRC32.
+
+   downloadXLSX({ rows, merges, cols, rowHeights, sheet, landscape }, filename)
+   • rows: array baris; tiap sel = nilai polos ATAU { v, s } dengan s:
+       'td'    teks bergaris            'tdc'  teks bergaris, rata tengah
+       'th'    header (tebal, abu-abu, bergaris, tengah, wrap)
+       'title' judul besar tebal tengah  'h2'   sub-judul tebal tengah
+       'b'     tebal                     'red'  bergaris tengah tebal merah
+       'sun'   bergaris tengah abu-abu (Minggu)  'small' teks kecil
+       'u'     tebal bergaris bawah (nama tanda tangan)  'c' rata tengah
+   • merges: ['A1:D1', …]   • cols: lebar kolom (satuan karakter)
+   ============================================================ */
+const XLSX_STYLE = { '': 0, td: 1, tdc: 2, th: 3, title: 4, h2: 5, b: 6, red: 7, sun: 8, small: 9, u: 10, c: 11 };
+
+function _xlsxCol(n) { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+
+function _xmlEsc(s) {
+  return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+}
+
+const _crcTable = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  return t;
+})();
+function _crc32(buf) { let c = 0xFFFFFFFF; for (let i = 0; i < buf.length; i++) c = _crcTable[(c ^ buf[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+
+// ZIP "store" (tanpa kompresi) — cukup untuk xlsx, semua pembaca wajib mendukungnya.
+function _zipStore(files) {
+  const enc = new TextEncoder(), parts = [], central = [];
+  let offset = 0;
+  const u16 = n => [n & 0xFF, (n >>> 8) & 0xFF];
+  const u32 = n => [n & 0xFF, (n >>> 8) & 0xFF, (n >>> 16) & 0xFF, (n >>> 24) & 0xFF];
+  files.forEach(({ name, data }) => {
+    const nm = enc.encode(name), body = enc.encode(data), crc = _crc32(body);
+    const local = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21),
+      ...u32(crc), ...u32(body.length), ...u32(body.length), ...u16(nm.length), ...u16(0), ...nm]);
+    parts.push(local, body);
+    central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21),
+      ...u32(crc), ...u32(body.length), ...u32(body.length), ...u16(nm.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0),
+      ...u32(0), ...u32(offset), ...nm]));
+    offset += local.length + body.length;
+  });
+  const cdSize = central.reduce((t, c) => t + c.length, 0);
+  const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length),
+    ...u32(cdSize), ...u32(offset), ...u16(0)]);
+  return new Blob([...parts, ...central, end], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+function downloadXLSX({ rows, merges = [], cols = [], rowHeights = {}, sheet = 'Sheet1', landscape = false }, filename) {
+  const sheetRows = rows.map((r, ri) => {
+    const cells = (r || []).map((c, ci) => {
+      const cell = (c && typeof c === 'object') ? c : { v: c };
+      const ref = _xlsxCol(ci) + (ri + 1);
+      const s = XLSX_STYLE[cell.s || ''] || 0;
+      const v = cell.v;
+      if (v === undefined || v === null || v === '') return `<c r="${ref}" s="${s}"/>`;
+      if (typeof v === 'number' && isFinite(v)) return `<c r="${ref}" s="${s}"><v>${v}</v></c>`;
+      return `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${_xmlEsc(v)}</t></is></c>`;
+    }).join('');
+    const ht = rowHeights[ri] ? ` ht="${rowHeights[ri]}" customHeight="1"` : '';
+    return `<row r="${ri + 1}"${ht}>${cells}</row>`;
+  }).join('');
+  const colXml = cols.length ? `<cols>${cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
+  const mergeXml = merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '';
+  const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>${colXml}<sheetData>${sheetRows}</sheetData>${mergeXml}<pageMargins left="0.4" right="0.4" top="0.4" bottom="0.4" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="${landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="1"/></worksheet>`;
+
+  const border = '<border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/><diagonal/></border>';
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="7"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font><font><b/><sz val="14"/><name val="Times New Roman"/></font><font><b/><sz val="12"/><name val="Times New Roman"/></font><font><b/><sz val="10"/><color rgb="FFCC0000"/><name val="Arial"/></font><font><sz val="9"/><name val="Arial"/></font><font><b/><u/><sz val="10"/><name val="Arial"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE6E6E6"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>${border}</borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="12">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center"/></xf>
+</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;
+  const name = _xmlEsc(String(sheet).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || 'Sheet1');
+  const files = [
+    { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
+    { name: '_rels/.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+    { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${name}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
+    { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+    { name: 'xl/styles.xml', data: styles },
+    { name: 'xl/worksheets/sheet1.xml', data: sheetXml }
+  ];
+  triggerDownload(_zipStore(files), filename.replace(/\.(csv|xlsx?)$/i, '') + '.xlsx');
+}
+
+// Tabel sederhana → .xlsx: baris pertama jadi header (tebal, abu-abu), sisanya
+// sel bergaris. Lebar kolom dikira dari isi terpanjang. Pengganti downloadCSV
+// untuk ekspor yang dibuka orang di Excel (lihat catatan locale di atas).
+// `title` (opsional) = baris-baris judul di atas tabel (mis. kelas, tanggal).
+function downloadTableXLSX(rows, filename, { title = [], sheet } = {}) {
+  const n = Math.max(...rows.map(r => r.length));
+  const cols = Array.from({ length: n }, (_, i) =>
+    Math.min(50, Math.max(5, ...rows.map(r => String(r[i] ?? '').length + 2))));
+  const top = title.map((t, i) => [{ v: t, s: i === 0 ? 'h2' : 'b' }]);
+  const merges = title.map((_, i) => i === 0 && n > 1 ? `A1:${_xlsxCol(n - 1)}1` : null).filter(Boolean);
+  const gap = title.length ? [[]] : [];
+  const body = rows.map((r, ri) => r.map(v => ({ v, s: ri === 0 ? 'th' : (typeof v === 'number' ? 'tdc' : 'td') })));
+  downloadXLSX({ rows: [...top, ...gap, ...body], merges, cols, sheet }, filename);
+}
+
+/* Cetak selalu 1 halaman: bungkus isi dengan <div class="fit1"> selebar area
+   cetak kertas, lalu skrip di jendela cetak mengecilkan (zoom) seluruh isi
+   bila lebih tinggi/lebar dari area cetak. Dipakai bersama printHTML(). */
+function fitOnePage(innerHTML, { landscape = false, marginMm = 10 } = {}) {
+  const w = (landscape ? 297 : 210) - 2 * marginMm, h = (landscape ? 210 : 297) - 2 * marginMm;
+  return `
+    <style>
+      @page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:${marginMm}mm;}
+      .fit1{width:${w}mm;margin:0 auto;}
+      @media print{.fit1{zoom:var(--fit,1);} .fit1 tr{page-break-inside:auto;}}
+    </style>
+    <div class="fit1">${innerHTML}</div>
+    <script>
+      (function(){
+        var mm = 96 / 25.4, el = document.querySelector('.fit1');
+        function fit(){
+          el.style.setProperty('--fit', 1);
+          var z = Math.min((${h} * mm) / el.scrollHeight, (${w} * mm) / el.scrollWidth);
+          el.style.setProperty('--fit', z < 1 ? z * 0.97 : 1);
+        }
+        window.addEventListener('load', fit);
+        window.addEventListener('beforeprint', fit);
+        fit();
+      })();
+    <\/script>`;
+}
+
 // Kompres gambar (File) → data URL JPEG kecil untuk disimpan di Firestore.
 // maxDim membatasi sisi terpanjang; quality 0–1.
 function compressImage(file, { maxDim = 800, quality = 0.6 } = {}) {

@@ -30,10 +30,10 @@ const Dashboard = {
     // Produktivitas (lihat Prod._KLASTER, js/views/productivity.js) — jadi
     // subtitle di sini menyebutnya juga, supaya tak menyiratkan isinya CUMA
     // 3 hal itu utk semua orang.
-    { route: 'catatan', icon: 'rocket',         color: 'purple', label: () => tr('Produktivitas', 'Productivity'),
-      sub: () => (typeof JobLog !== 'undefined' && JobLog._myJobKeys().length)
-        ? tr('Catatan, jadwal, fokus & log kerja', 'Notes, schedule, focus & work log')
-        : tr('Catatan, jadwal & fokus', 'Notes, schedule & focus') },
+    // → hub pilih pekerjaan/aktivitas (js/views/produktif.js); Catatan/
+    // Jadwal/Fokus tetap terjangkau dari bagian "Alat Umum" di hub itu.
+    { route: 'produktif', icon: 'rocket',       color: 'purple', label: () => tr('Produktivitas', 'Productivity'),
+      sub: () => tr('Pilih pekerjaan/aktivitas yang dikerjakan', 'Pick the job/activity you are doing') },
     { route: 'tugas',   icon: 'calendar-number',color: 'blue',   label: () => tr('Daily Planner', 'Daily Planner'), sub: () => tr('To-do & kebiasaan', 'To-do & habits') },
     { route: 'finance', icon: 'wallet',         color: 'amber',  label: () => tr('Keuangan', 'Finance'),       sub: () => tr('Uang saku & menabung', 'Allowance & saving goals') }
   ],
@@ -202,7 +202,7 @@ const Dashboard = {
       <div class="hero-card">
         <div>
           <div class="hero-greet">${greeting()}, ${esc((user.nama || '').split(' ')[0])}! 👋</div>
-          <div class="hero-date">${fmtDate(todayStr(), { weekday: true })}${typeof App !== 'undefined' && App._pekerjaanLabel ? ` · ${esc(App._pekerjaanLabel(user))}` : ''}</div>
+          <div class="hero-date">${fmtDate(todayStr(), { weekday: true })}</div>
           <p class="hero-msg">${Calc.balanceMessage(score.total)}</p>
         </div>
         <div class="score-ring">

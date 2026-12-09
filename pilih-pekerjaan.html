@@ -51,7 +51,10 @@
       let user = null;
       try { user = await UmumAuth.init(); } catch (_) { user = null; }
       if (!user) return location.replace('register.html');
-      JobSelectView.render(user);
+      // Pemilihan pekerjaan sudah dihapus (semua akun dapat semua
+      // pekerjaan, lihat UMUM_ALL_JOBS di js/umum-auth.js) — halaman ini
+      // dipertahankan hanya agar tautan/bookmark lama tetap mengarah benar.
+      location.replace(UmumAuth.hasDataDiri(user) ? 'umum-app.html' : 'data-diri.html');
     });
   </script>
 </body>

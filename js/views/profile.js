@@ -145,7 +145,7 @@ const Profile = {
           <div class="card-sub">${ed
             ? tr('Ubah datamu lalu simpan untuk menghitung ulang target.', 'Edit your data then save to recalculate targets.')
             : tr('Dipakai untuk menghitung target kalori &amp; air minum. Tekan ikon edit untuk mengubah.', 'Used to calculate your calorie &amp; water targets. Tap the edit icon to change.')}</div>
-          ${isUmum ? `
+          ${false ? `  /* field Pekerjaan disembunyikan: semua akun umum punya semua pekerjaan (js/umum-auth.js) */ 
           <div class="field" style="margin-top:14px;">
             <label>${tr('Pekerjaan', 'Job')}</label>
             <div style="display:flex;align-items:center;gap:8px;">

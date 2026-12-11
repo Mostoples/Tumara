@@ -577,20 +577,36 @@ function downloadTableXLSX(rows, filename, { title = [], sheet } = {}) {
    bila lebih tinggi/lebar dari area cetak. Dipakai bersama printHTML(). */
 function fitOnePage(innerHTML, { landscape = false, marginMm = 10 } = {}) {
   const w = (landscape ? 297 : 210) - 2 * marginMm, h = (landscape ? 210 : 297) - 2 * marginMm;
+  /* Pakai transform:scale (bukan CSS zoom — tak didukung semua peramban/HP) di
+     dalam kotak pembungkus yang tingginya DIKUNCI sebesar hasil skala dan
+     overflow:hidden, jadi isi tak mungkin tumpah ke halaman ke-2. */
   return `
     <style>
       @page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:${marginMm}mm;}
-      .fit1{width:${w}mm;margin:0 auto;}
-      @media print{.fit1{zoom:var(--fit,1);} .fit1 tr{page-break-inside:auto;}}
+      .fit1{width:${w}mm;}
+      .fit1 .tbl-scroll{overflow:visible !important;}
+      .fit1 table.hd{table-layout:fixed;width:100%;}
+      @media print{
+        html,body{height:auto;overflow:hidden;}
+        .fit1box{width:var(--fw,${w}mm);height:var(--fh,auto);overflow:hidden;margin:0 auto;page-break-after:avoid;break-after:avoid;}
+        .fit1{transform:scale(var(--fit,1));transform-origin:0 0;}
+        .fit1 tr{page-break-inside:auto;break-inside:auto;}
+      }
     </style>
-    <div class="fit1">${innerHTML}</div>
+    <div class="fit1box" id="fit1box"><div class="fit1" id="fit1">${innerHTML}</div></div>
     <script>
       (function(){
-        var mm = 96 / 25.4, el = document.querySelector('.fit1');
+        var mm = 96 / 25.4, el = document.getElementById('fit1'), box = document.getElementById('fit1box');
         function fit(){
-          el.style.setProperty('--fit', 1);
-          var z = Math.min((${h} * mm) / el.scrollHeight, (${w} * mm) / el.scrollWidth);
-          el.style.setProperty('--fit', z < 1 ? z * 0.97 : 1);
+          box.style.setProperty('--fit', 1); el.style.setProperty('--fit', 1);
+          box.style.removeProperty('--fh'); box.style.removeProperty('--fw');
+          var sh = el.scrollHeight, sw = el.scrollWidth;
+          el.querySelectorAll('table').forEach(function(t){ sw = Math.max(sw, t.scrollWidth, Math.ceil(t.getBoundingClientRect().width)); });
+          var z = Math.min((${h} * mm) / sh, (${w} * mm) / sw);
+          z = z < 1 ? z * 0.97 : 1;
+          el.style.setProperty('--fit', z);
+          box.style.setProperty('--fh', Math.floor(sh * z) + 'px');
+          box.style.setProperty('--fw', Math.ceil(Math.max(sw, ${w} * mm) * z) + 'px');
         }
         window.addEventListener('load', fit);
         window.addEventListener('beforeprint', fit);

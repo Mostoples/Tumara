@@ -1441,13 +1441,12 @@ const Teacher = {
       // porsi terbesar sehingga judul + materi tak lagi terpotong "…" di
       // kertas tegak yang sempit.
       const cols = `<colgroup>
-        <col style="width:4%"><col style="width:14%"><col style="width:5%"><col style="width:35%">
+        <col style="width:4%"><col style="width:14%"><col style="width:40%">
         <col style="width:7%"><col style="width:6%"><col style="width:6%"><col style="width:9%"><col style="width:14%">
       </colgroup>`;
       const th = `<tr>
         <th>${tr('No', 'No')}</th>
         <th>${tr('Hari, tanggal', 'Day, date')}</th>
-        <th>${tr('Jam Ke', 'Period')}</th>
         <th>${tr('Standar Kompetensi / Kompetensi Dasar / Elemen / CP / Uraian Singkat', 'Standard/Basic Competency / Element / CP / Brief Description')}</th>
         <th>${tr('Jumlah Siswa', 'Total')}</th>
         <th>${tr('Hadir', 'Present')}</th>
@@ -1460,7 +1459,6 @@ const Teacher = {
       const isiRows = jsBulan.map((j, i) => `<tr>
           <td class="center">${noAwal + i + 1}</td>
           <td class="jrn-date">${j.tanggal ? fmtDate(j.tanggal, { weekday: true }) : ''}</td>
-          <td class="center">${j.pertemuan ?? ''}</td>
           <td><b class="jrn-line">${esc(j.judul || '')}</b>${j.materi ? `<div class="jrn-line jrn-materi">${esc(j.materi)}</div>` : ''}</td>
           <td class="center">${jmlSiswa || ''}</td>
           <td class="center">${j.hadir ?? ''}</td>
@@ -1475,7 +1473,6 @@ const Teacher = {
       const BARIS_KOSONG = 8;
       const kosongRows = Array.from({ length: BARIS_KOSONG }, (_, i) => `<tr>
           <td class="center">${noAwal + jsBulan.length + i + 1}</td>
-          <td></td>
           <td></td>
           <td></td>
           <td></td>

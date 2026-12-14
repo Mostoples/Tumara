@@ -1359,8 +1359,8 @@ const Teacher = {
                     ${j.pertemuan ? `<span class="badge badge-blue">${tr('Pertemuan', 'Meeting')} ${j.pertemuan}</span>` : ''}
                     ${j.hadir != null ? `<span class="badge badge-green"><ion-icon name="people"></ion-icon> ${j.hadir} ${tr('hadir', 'present')}</span>` : ''}
                   </div>
-                  <div style="font-weight:800;font-size:1rem;margin-top:8px;${j.auto ? 'color:var(--text-3);' : ''}">${j.auto ? tr('Materi belum diisi', 'Material not filled in yet') : esc(j.judul)}</div>
-                  <div style="font-size:.86rem;color:var(--text-2);margin-top:4px;line-height:1.6;white-space:pre-wrap;">${esc(j.materi || '')}</div>
+                  <input type="text" class="input jq-judul" data-q="${j.auto ? 'a|' + j.tanggal + '|' + j.pertemuan : j.id}" value="${esc(j.judul || '')}" style="margin-top:8px;font-weight:800;" placeholder="${tr('Tempel / ketik judul materi di sini…', 'Paste / type the topic title here…')}">
+                  <textarea class="textarea jq-materi" rows="2" style="margin-top:6px;font-size:.86rem;" placeholder="${tr('Tempel materi & kegiatan di sini (opsional)…', 'Paste material & activities here (optional)…')}">${esc(j.materi || '')}</textarea>
                   ${j.foto ? `<img src="${j.foto}" alt="Foto" style="margin-top:10px;max-height:120px;border-radius:10px;cursor:pointer;" data-foto="${j.id}">` : ''}
                 </div>
                 <div style="display:flex;gap:6px;">
@@ -1379,6 +1379,41 @@ const Teacher = {
 
     this._bindClassBar(el);
     $('#addJurnal', el).onclick = () => this._jurnalModal(null, classes);
+
+    // Isi cepat: tempel judul/materi langsung di kartu jurnal (tanpa buka form
+    // edit). Tersimpan otomatis saat kolom ditinggalkan / Enter.
+    $$('.jq-judul', el).forEach(inp => {
+      const card = inp.closest('.card'), mat = $('.jq-materi', card);
+      const key = inp.dataset.q;
+      const j = key.startsWith('a|')
+        ? journals.find(x => x.auto && x.tanggal === key.split('|')[1] && String(x.pertemuan) === key.split('|')[2])
+        : journals.find(x => x.id === key);
+      if (!j) return;
+      let busy = false;
+      const simpan = async () => {
+        if (busy) return;
+        const judul = inp.value.trim(), materi = mat.value.trim();
+        if (judul === (j.judul || '') && materi === (j.materi || '')) return;
+        if (!judul) {
+          if (j.auto && !materi) return;
+          toast(tr('Isi judul/topik dulu.', 'Enter a title/topic first.'), 'warning');
+          inp.value = j.judul || ''; return;
+        }
+        busy = true;
+        try {
+          if (j.auto) {
+            await DB.add('journals', { classId: this.classId, mapel: this.mapel || '', tanggal: j.tanggal, pertemuan: j.pertemuan || null, judul, materi, hadir: null, foto: '' });
+          } else {
+            await DB.update('journals', j.id, { judul, materi });
+          }
+          toast(tr('Jurnal tersimpan 📝', 'Journal saved 📝'));
+          this.render(this._el);
+        } catch (e) { busy = false; toast(e.message, 'error'); }
+      };
+      inp.onchange = simpan;
+      inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } };
+      mat.onchange = simpan;
+    });
 
     // Ekspor: urut kronologis (terlama → terbaru) agar terbaca sebagai buku jurnal,
     // berbeda dari daftar di layar yang menaruh jurnal terbaru di atas.

@@ -1432,12 +1432,12 @@ const Teacher = {
     $('#exportJurnal', el) && ($('#exportJurnal', el).onclick = () => {
       const rows = [[
         tr('No', 'No'), tr('Kelas', 'Class'), tr('Tanggal', 'Date'), tr('Pertemuan', 'Meeting'),
-        tr('Judul', 'Title'), tr('Materi & Kegiatan', 'Material & Activities'),
+        tr('Jam ke', 'Period'), tr('Judul', 'Title'), tr('Materi & Kegiatan', 'Material & Activities'),
         tr('Hadir', 'Present'), tr('Tidak Hadir', 'Absent')
       ]];
       jurnalUrut().forEach((j, i) => rows.push([
         i + 1, activeCls?.nama || '', j.tanggal || '', j.pertemuan ?? '',
-        j.judul || '', j.materi || '', j.hadir ?? '',
+        '', j.judul || '', j.materi || '', j.hadir ?? '',
         j.hadir != null && jmlSiswa ? Math.max(0, jmlSiswa - j.hadir) : ''
       ]));
       downloadTableXLSX(rows, `${namaFile}`);
@@ -1480,12 +1480,13 @@ const Teacher = {
       // porsi terbesar sehingga judul + materi tak lagi terpotong "…" di
       // kertas tegak yang sempit.
       const cols = `<colgroup>
-        <col style="width:4%"><col style="width:14%"><col style="width:40%">
+        <col style="width:4%"><col style="width:14%"><col style="width:6%"><col style="width:34%">
         <col style="width:7%"><col style="width:6%"><col style="width:6%"><col style="width:9%"><col style="width:14%">
       </colgroup>`;
       const th = `<tr>
         <th>${tr('No', 'No')}</th>
         <th>${tr('Hari, tanggal', 'Day, date')}</th>
+        <th>${tr('Jam ke', 'Period')}</th>
         <th>${tr('Standar Kompetensi / Kompetensi Dasar / Elemen / CP / Uraian Singkat', 'Standard/Basic Competency / Element / CP / Brief Description')}</th>
         <th>${tr('Jumlah Siswa', 'Total')}</th>
         <th>${tr('Hadir', 'Present')}</th>
@@ -1498,6 +1499,7 @@ const Teacher = {
       const isiRows = jsBulan.map((j, i) => `<tr>
           <td class="center">${noAwal + i + 1}</td>
           <td class="jrn-date">${j.tanggal ? fmtDate(j.tanggal, { weekday: true }) : ''}</td>
+          <td></td>
           <td><b class="jrn-line">${esc(j.judul || '')}</b>${j.materi ? `<div class="jrn-line jrn-materi">${esc(j.materi)}</div>` : ''}</td>
           <td class="center">${jmlSiswa || ''}</td>
           <td class="center">${j.hadir ?? ''}</td>
@@ -1512,6 +1514,7 @@ const Teacher = {
       const BARIS_KOSONG = 8;
       const kosongRows = Array.from({ length: BARIS_KOSONG }, (_, i) => `<tr>
           <td class="center">${noAwal + jsBulan.length + i + 1}</td>
+          <td></td>
           <td></td>
           <td></td>
           <td></td>

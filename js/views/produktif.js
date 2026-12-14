@@ -219,6 +219,7 @@ const PK_ROLES = [
           { k: 'produk', l: ['Produk', 'Product'], t: 'text', show: 'meta', datalist: true },
           { k: 'qty', l: ['Jumlah', 'Qty'], t: 'number', show: 'meta', suffix: 'pcs' },
           { k: 'total', l: ['Total (Rp)', 'Total (Rp)'], t: 'money', show: 'money' },
+          { k: 'foto', l: ['Foto produk', 'Product photo'], t: 'foto', folder: 'pesanan' },
           { k: 'kurir', l: ['Kurir', 'Courier'], t: 'text', show: 'meta', datalist: true },
           { k: 'resi', l: ['No. resi', 'Tracking no.'], t: 'text', show: 'meta' },
           PKF.tanggal(true)
@@ -552,6 +553,13 @@ const Produktif = {
         const set = new Set(Array.isArray(v) ? v : []);
         input = `<div class="pk-days" id="${id}">${PK_DAYS.map(d => `<button type="button" class="chip ${set.has(d.v) ? 'active' : ''}" data-day="${d.v}">${tr(d.id.slice(0, 3), d.en)}</button>`).join('')}</div>`; break;
       }
+      case 'foto':
+        input = `<div id="${id}" data-url="${esc(v || '')}">
+          <div class="pk-foto-prev" style="margin-bottom:8px;">${v ? `<img src="${esc(v)}" style="max-height:110px;max-width:100%;border-radius:10px;border:1px solid var(--border);">` : ''}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <label class="btn btn-ghost btn-sm" style="cursor:pointer;"><ion-icon name="image-outline"></ion-icon> ${tr('Pilih / ambil foto', 'Choose / take photo')}<input type="file" accept="image/*" hidden data-fotoin></label>
+            <button type="button" class="btn btn-soft-danger btn-sm" data-fotodel style="${v ? '' : 'display:none;'}"><ion-icon name="trash-outline"></ion-icon></button>
+          </div></div>`; break;
       case 'number': case 'money':
         input = `<input type="number" class="input" id="${id}" inputmode="numeric" ${f.t === 'money' ? 'min="0" step="any"' : 'step="any"'} value="${v ?? ''}"${ph}>`; break;
       default: {
@@ -567,6 +575,7 @@ const Produktif = {
   _readField(f, m) {
     const el = $(`#pkf_${f.k}`, m);
     if (f.t === 'days') return $$('[data-day].active', el).map(b => +b.dataset.day);
+    if (f.t === 'foto') return el.dataset.url || '';
     if (f.t === 'lines') return el.value.split('\n').map(s => s.trim()).filter(Boolean);
     if (f.t === 'number' || f.t === 'money') return el.value === '' ? null : +el.value;
     if (f.t === 'day') return +el.value;
@@ -599,6 +608,30 @@ const Produktif = {
         </div>`,
       onMount: m => {
         $$('.pk-days [data-day]', m).forEach(b => b.onclick = () => b.classList.toggle('active'));
+        // Unggah foto (field t:'foto') — URL hasil unggah disimpan di data-url.
+        mod.fields.filter(f => f.t === 'foto').forEach(f => {
+          const box = $(`#pkf_${f.k}`, m), prev = $('.pk-foto-prev', box), del = $('[data-fotodel]', box);
+          const tampil = url => {
+            box.dataset.url = url || '';
+            prev.innerHTML = url ? `<img src="${esc(url)}" style="max-height:110px;max-width:100%;border-radius:10px;border:1px solid var(--border);">` : '';
+            del.style.display = url ? '' : 'none';
+          };
+          $('[data-fotoin]', box).onchange = async e => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const lama = box.dataset.url;
+            prev.innerHTML = `<span style="font-size:.82rem;color:var(--text-3);"><ion-icon name="cloud-upload-outline"></ion-icon> ${tr('Mengunggah foto…', 'Uploading photo…')}</span>`;
+            try {
+              tampil(await Storage.uploadFoto(file, f.folder || 'umum', { maxDim: 1000, quality: 0.7 }));
+              if (lama && lama !== item?.[f.k]) Storage.deleteByUrl(lama);
+            } catch (err) {
+              tampil(lama);
+              toast(tr('Gagal mengunggah foto: ', 'Failed to upload photo: ') + (err.message || ''), 'error');
+            }
+            e.target.value = '';
+          };
+          del.onclick = () => { const lama = box.dataset.url; tampil(''); if (lama && lama !== item?.[f.k]) Storage.deleteByUrl(lama); };
+        });
         $('#pkSave', m).onclick = async () => {
           const data = { ...extra };
           for (const f of mod.fields) {
@@ -655,6 +688,10 @@ const Produktif = {
     }
     mod.fields.forEach(f => {
       const v = it[f.k];
+      if (f.t === 'foto') {
+        if (v) body.push(`<img class="pk-foto" src="${esc(v)}" data-viewsrc="${esc(v)}" data-stop style="margin-top:8px;max-height:90px;max-width:100%;border-radius:8px;border:1px solid var(--border);cursor:zoom-in;display:block;">`);
+        return;
+      }
       if (v === undefined || v === null || v === '' || !f.show) return;
       if (f.show === 'badge') {
         const o = this._optOf(f, v);
@@ -761,6 +798,7 @@ const Produktif = {
     $('#pkAdd', el).onclick = () => this._modal(ctx, null, mod.status ? { status: mod.status[0].v } : (mod.done ? { selesai: false } : {}));
     $$('[data-filter]', el).forEach(b => b.onclick = () => { this._filter[fkey] = b.dataset.filter; this._list(el, ctx); });
     $$('[data-stop]', el).forEach(b => b.addEventListener('click', e => e.stopPropagation()));
+    $$('[data-viewsrc]', el).forEach(im => im.onclick = () => openImageViewer(im.dataset.viewsrc));
     $$('[data-open]', el).forEach(c => c.onclick = () => this._modal(ctx, ctx.items.find(i => i.id === c.dataset.open)));
 
     $$('[data-done]', el).forEach(b => b.onclick = async () => {

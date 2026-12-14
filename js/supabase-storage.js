@@ -29,6 +29,7 @@ const BUCKETS = {
   jadwal: 'jadwal-foto',        // foto Jadwal Mengajar (halaman guru)
   tugas: 'tugas-lampiran',      // lampiran foto tugas DARI GURU
   pengumpulan: 'tugas-jawaban', // pengumpulan siswa (foto ATAU PDF)
+  pesanan: 'jurnal-foto',       // foto produk pada Pesanan (Produktivitas; Drive: subfolder 'pesanan')
 };
 const BUCKET_CADANGAN = 'jurnal-foto';
 

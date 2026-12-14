@@ -1144,6 +1144,7 @@ const Ibadah = {
         <h2>${BULAN[bln]} ${thn}</h2>
         <div style="display:flex;gap:6px;">
           <button class="btn btn-sm" id="dlPdf"><ion-icon name="download-outline"></ion-icon> ${tr('Unduh PDF', 'Download PDF')}</button>
+          <button class="btn btn-sm" id="dlXls"><ion-icon name="document-outline"></ion-icon> Excel</button>
           <button class="mini-icon-btn" id="tblPrev"><ion-icon name="chevron-back-outline"></ion-icon></button>
           ${this.tableGeser !== 0 ? `<button class="btn btn-sm" id="tblNow">${tr('Bulan ini', 'This month')}</button>` : ''}
           <button class="mini-icon-btn" id="tblNext"><ion-icon name="chevron-forward-outline"></ion-icon></button>
@@ -1176,6 +1177,22 @@ const Ibadah = {
     // Unduh PDF — tabel yang sama (baris/kolom/kolom % nya) tapi versi
     // statis (sel jadi teks, bukan tombol) lewat printHTML() (js/utils.js),
     // yang membuka jendela cetak berisi tombol "Cetak / Simpan PDF".
+    $('#dlXls', el).onclick = () => {
+      const rows = [[tr('Amalan', 'Item'), ...dates.map(tgl => String(+tgl.slice(-2))), '%']];
+      this.KELOMPOK_IBADAH.forEach(g => {
+        const its = items.filter(i => i.kelompok === g.key);
+        rows.push([`${g.emoji} ${tr(g.id, g.en)}`, ...dates.map(() => ''), '']);
+        its.forEach(i => {
+          const p = pctFor(i);
+          rows.push([i.label, ...dates.map(tgl => cellSymbol(i, tgl) || ''), p === null ? '–' : p + '%']);
+        });
+      });
+      downloadTableXLSX(rows, `checklist_ibadah_${thn}-${String(bln + 1).padStart(2, '0')}`, {
+        title: [`${tr('CHECKLIST IBADAH DAN AMALAN', 'WORSHIP CHECKLIST & DEEDS')}`, `${DB.user?.nama || ''} · ${BULAN[bln]} ${thn}`],
+        sheet: tr('Ibadah', 'Worship')
+      });
+      toast(tr('Checklist diekspor 📊', 'Checklist exported 📊'));
+    };
     $('#dlPdf', el).onclick = () => {
       const pdfRow = i => {
         const p = pctFor(i);

@@ -868,6 +868,9 @@ const Teacher = {
           <button class="btn btn-sm" id="mpPrintTanggal" style="margin-bottom:1px;">
             <ion-icon name="document-text-outline"></ion-icon> ${tr('Ekspor PDF Harian', 'Export Daily PDF')}
           </button>
+          <button class="btn btn-sm" id="mpXlsTanggal" style="margin-bottom:1px;">
+            <ion-icon name="document-outline"></ion-icon> ${tr('Excel Harian', 'Daily Excel')}
+          </button>
           <span class="hd-hint">${tr('Cetak daftar hadir untuk satu tanggal saja, mis. beberapa hari yang lalu.', 'Print the attendance list for one specific date, e.g. a few days ago.')}</span>
         </div>` : ''}
 
@@ -902,6 +905,7 @@ const Teacher = {
       $$('[data-exportxl]', el).forEach(b => b.onclick = () => this._printDaftarHadir(cls, students, { mode: 'mapel', mapel: b.dataset.exportxl, guruId: DB.user.id, excel: true }));
       $('#mpTanggal', el) && ($('#mpTanggal', el).onchange = e => { this.hadirTanggal = e.target.value || todayStr(); });
       $('#mpPrintTanggal', el) && ($('#mpPrintTanggal', el).onclick = () => { const w = openPrintWindow(); if (w) this._printDaftarHadirHarian(cls, students, this.hadirTanggal, w); });
+      $('#mpXlsTanggal', el) && ($('#mpXlsTanggal', el).onclick = () => this._printDaftarHadirHarian(cls, students, this.hadirTanggal, null, { excel: true }));
       $('#mpKop', el) && ($('#mpKop', el).onclick = () => Kop.modal(() => this.render(this._el)));
       return;
     }
@@ -1816,7 +1820,7 @@ const Teacher = {
      kesimpulan harian lintas-mapel yang sama (hadir-menang). Dipakai saat
      wali kelas ingin mengecek/mencetak absensi hari tertentu (mis. beberapa
      hari lalu) tanpa menunggu akhir bulan. */
-  async _printDaftarHadirHarian(cls, students, tanggal, w) {
+  async _printDaftarHadirHarian(cls, students, tanggal, w, opts = {}) {
     if (!students.length) { w?.close(); return toast(tr('Kelas ini belum punya siswa.', 'This class has no students yet.'), 'warning'); }
     const classId = cls?.id || this.classId;
 
@@ -1856,6 +1860,39 @@ const Teacher = {
     }).join('');
 
     const ket = this.ABSEN.filter(a => a.k !== 'H').map(a => `<b>${a.k}</b> = ${tr(a.id, a.en)}`).join(' · ');
+
+    // Ekspor Excel (.xlsx) — isi sama dengan PDF harian.
+    if (opts.excel) {
+      const R = [], M = [];
+      const full = (v, s) => { M.push(`A${R.length + 1}:F${R.length + 1}`); R.push([{ v, s }]); };
+      if (k.lembaga) full(k.lembaga, 'b');
+      if (k.sekolah) full(k.sekolah, 'title');
+      if (k.alamat) full(k.alamat, 'small');
+      if (k.kontak) full(k.kontak, 'small');
+      R.push([]);
+      full(tr('DAFTAR HADIR SISWA', 'STUDENT ATTENDANCE'), 'h2');
+      R.push([]);
+      R.push([{ v: tr('Tanggal', 'Date'), s: 'b' }, { v: ': ' + fmtDate(tanggal, { weekday: true }), s: '' }]);
+      R.push([{ v: tr('Kelas', 'Class'), s: 'b' }, { v: ': ' + (cls?.nama || ''), s: '' }]);
+      R.push([{ v: tr('Wali Kelas', 'Homeroom'), s: 'b' }, { v: ': ' + wali, s: '' }]);
+      R.push([]);
+      R.push(['No', 'NISN', 'NIS', tr('Nama Siswa', 'Student Name'), tr('Kode', 'Code'), tr('Keterangan', 'Status')].map(v => ({ v, s: 'th' })));
+      students.forEach((st, i) => {
+        const c = status[st.id] || '';
+        R.push([
+          { v: i + 1, s: 'tdc' }, { v: st.nisn || '', s: 'td' }, { v: st.nis || '', s: 'td' }, { v: st.nama || '', s: 'td' },
+          { v: c === 'H' ? '✓' : (c || '–'), s: c && c !== 'H' ? 'red' : 'tdc' },
+          { v: c ? namaStatus(c) : tr('Belum ada catatan', 'No record'), s: 'td' }
+        ]);
+      });
+      R.push([]);
+      R.push([{ v: this.ABSEN.filter(a => a.k !== 'H').map(a => `${a.k} = ${tr(a.id, a.en)}`).join(' · '), s: 'small' }]);
+      M.push(`A${R.length}:F${R.length}`);
+      downloadXLSX({ rows: R, merges: M, cols: [5, 14, 14, 32, 8, 22], sheet: tr('Hadir Harian', 'Daily'), landscape: true },
+        `daftar_hadir_${(cls?.nama || 'kelas').replace(/\s+/g, '_')}_${tanggal}`);
+      toast(tr('Daftar hadir diekspor 📊', 'Attendance exported 📊'));
+      return;
+    }
 
     printHTML(`${tr('Daftar Hadir', 'Attendance')} ${cls?.nama || ''} ${tanggal}`, `
       <style>
@@ -2286,6 +2323,7 @@ const Teacher = {
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px;">
         <button class="btn btn-primary btn-sm" id="addTugas" style="margin-bottom:1px;"><ion-icon name="add"></ion-icon> ${tr('Kirim Tugas', 'Send Task')}</button>
         ${tasks.length ? `<button class="btn btn-sm" id="tugasLaporanSemua" style="margin-bottom:1px;"><ion-icon name="bar-chart-outline"></ion-icon> ${tr('Laporan Tugas Semua', 'All Tasks Report')}</button>` : ''}
+        ${tasks.length ? `<button class="btn btn-sm" id="tugasXlsSemua" style="margin-bottom:1px;"><ion-icon name="document-outline"></ion-icon> ${tr('Excel Tugas Semua', 'All Tasks Excel')}</button>` : ''}
       </div>
       <div style="font-size:.8rem;color:var(--text-3);margin-bottom:14px;">${tr('Tugas yang kamu kirim langsung muncul di app siswa kelas ini.', "Tasks you send appear instantly in this class's student apps.")}</div>
 
@@ -2319,6 +2357,7 @@ const Teacher = {
 
     this._bindClassBar(el);
     $('#addTugas', el).onclick = () => this._tugasKelasModal();
+    $('#tugasXlsSemua', el) && ($('#tugasXlsSemua', el).onclick = () => this._printLaporanTugasSemua(activeCls, this.classId, tasks, subs, null, { excel: true }));
     $('#tugasLaporanSemua', el) && ($('#tugasLaporanSemua', el).onclick = () => {
       const w = openPrintWindow();
       if (w) this._printLaporanTugasSemua(activeCls, this.classId, tasks, subs, w);
@@ -2389,7 +2428,8 @@ const Teacher = {
         <div style="font-weight:700;font-size:1rem;"><ion-icon name="documents-outline" style="vertical-align:-2px;"></ion-icon> ${tr('Pengumpulan', 'Submissions')}</div>
         <div style="display:flex;align-items:center;gap:8px;">
           <span class="badge badge-gray">${students.length ? `${rows.length}/${students.length}` : rows.length}</span>
-          ${students.length ? `<button class="btn btn-sm" id="dtPrintLaporan"><ion-icon name="print-outline"></ion-icon> ${tr('Cetak Laporan', 'Print Report')}</button>` : ''}
+          ${students.length ? `<button class="btn btn-sm" id="dtPrintLaporan"><ion-icon name="print-outline"></ion-icon> ${tr('Cetak Laporan', 'Print Report')}</button>
+          <button class="btn btn-sm" id="dtXlsLaporan"><ion-icon name="document-outline"></ion-icon> ${tr('Ekspor Excel', 'Export Excel')}</button>` : ''}
         </div>
       </div>
 
@@ -2445,6 +2485,21 @@ const Teacher = {
         await DB.gUpdate('class_submissions', inp.dataset.sub, { nilai: val === '' ? null : val });
         if (saved && val !== '') { saved.style.opacity = '1'; setTimeout(() => saved.style.opacity = '0', 1600); }
       }, 400);
+    });
+    $('#dtXlsLaporan', el) && ($('#dtXlsLaporan', el).onclick = () => {
+      const roster = students.slice().sort((a, b) => (a.nama || '').localeCompare(b.nama || ''));
+      const rows = [['No', tr('Nama Siswa', 'Student Name'), 'NIS', 'Status', tr('Waktu Kumpul', 'Submitted At'), tr('Nilai', 'Grade')]];
+      roster.forEach((s, i) => {
+        const sub = subByStudent.get(s.id), nilai = sub?.nilai;
+        rows.push([i + 1, s.nama || '', s.nis || '-', sub ? tr('Sudah', 'Submitted') : tr('Belum', 'Not yet'),
+          sub?.submittedAt ? fmtDate(sub.submittedAt, { short: true }) : '-',
+          nilai !== undefined && nilai !== null && nilai !== '' ? (isNaN(+nilai) ? nilai : +nilai) : '-']);
+      });
+      downloadTableXLSX(rows, `pengumpulan_${(t.judul || 'tugas').replace(/\s+/g, '_')}`, {
+        title: [tr('LAPORAN PENGUMPULAN TUGAS', 'TASK SUBMISSION REPORT'), `${t.judul}${t.mapel ? ' · ' + t.mapel : ''}`, `${cls?.nama || ''}${t.tenggat ? ' · ' + tr('Tenggat', 'Due') + ': ' + fmtDate(t.tenggat, { short: true }) : ''}`],
+        sheet: tr('Pengumpulan', 'Submissions')
+      });
+      toast(tr('Laporan diekspor 📊', 'Report exported 📊'));
     });
     $('#dtPrintLaporan', el) && ($('#dtPrintLaporan', el).onclick = () => {
       const roster = students.slice().sort((a, b) => (a.nama || '').localeCompare(b.nama || ''));
@@ -2584,7 +2639,7 @@ const Teacher = {
   // tiap tugas (judul + gambar lampiran yang bisa diklik), baris = siswa
   // dengan nilai per tugas, kolom terakhir = rata-rata nilai (%). Terpisah
   // dari laporan pengumpulan per-tugas (yang lain) — ini rekap satu semester.
-  async _printLaporanTugasSemua(cls, classId, tasks, subs, w) {
+  async _printLaporanTugasSemua(cls, classId, tasks, subs, w, opts = {}) {
     const students = await this._students(classId);
     if (!students.length) { w?.close(); return toast(tr('Kelas ini belum punya siswa.', 'This class has no students yet.'), 'warning'); }
     if (!tasks.length) { w?.close(); return toast(tr('Belum ada tugas di kelas ini.', 'No tasks in this class yet.'), 'warning'); }
@@ -2597,6 +2652,23 @@ const Teacher = {
     subs.forEach(s => {
       if (s.nilai !== undefined && s.nilai !== null && s.nilai !== '') nilaiMap.set(`${s.taskId}_${s.studentId}`, +s.nilai);
     });
+
+    // Ekspor Excel (.xlsx): No, Nama, NIS, satu kolom per tugas, rata-rata (%).
+    if (opts.excel) {
+      const rows = [['No', tr('Nama Siswa', 'Student Name'), 'NIS',
+        ...ordered.map(t => t.judul + (t.mapel ? ` (${t.mapel})` : '')), tr('Rata-rata (%)', 'Average (%)')]];
+      students.forEach((st, i) => {
+        const list = [];
+        const cells = ordered.map(t => { const v = nilaiMap.get(`${t.id}_${st.id}`); if (v !== undefined) list.push(v); return v !== undefined ? v : '-'; });
+        rows.push([i + 1, st.nama || '', st.nis || '-', ...cells,
+          list.length ? +(list.reduce((a, b) => a + b, 0) / list.length).toFixed(1) : '-']);
+      });
+      downloadTableXLSX(rows, `laporan_tugas_${(cls?.nama || 'kelas').replace(/\s+/g, '_')}`, {
+        title: [tr('LAPORAN NILAI TUGAS', 'TASK GRADES REPORT'), cls?.nama || ''], sheet: tr('Nilai Tugas', 'Task Grades')
+      });
+      toast(tr('Laporan diekspor 📊', 'Report exported 📊'));
+      return;
+    }
 
     const kop = Kop.html({ judul: tr('LAPORAN NILAI TUGAS', 'TASK GRADES REPORT') });
 

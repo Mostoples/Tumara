@@ -911,7 +911,7 @@ const Fin = {
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           ${terbesar ? `<span class="badge badge-amber">${tr('Total pengeluaran:', 'Total spending:')} ${fmtRpM(totalKeluar)}</span>` : ''}
           <button class="btn btn-sm" id="printLaporan"><ion-icon name="print-outline"></ion-icon> ${tr('Cetak Laporan', 'Print Report')}</button>
-          <button class="btn btn-sm" id="exportCsv"><ion-icon name="download-outline"></ion-icon> ${tr('Ekspor CSV', 'Export CSV')}</button>
+          <button class="btn btn-sm" id="exportCsv"><ion-icon name="document-outline"></ion-icon> ${tr('Ekspor Excel', 'Export Excel')}</button>
         </div>
       </div>
 
@@ -1003,7 +1003,7 @@ const Fin = {
           Number(t.jumlah) || 0,
           t.catatan || ''
         ]));
-      downloadCSV(rows, `keuangan_${this.month}.csv`);
+      downloadTableXLSX(rows, `keuangan_${this.month}`, { sheet: tr('Keuangan', 'Finance') });
       toast(tr('Laporan diekspor 📊', 'Report exported 📊'));
     };
   }

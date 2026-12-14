@@ -1488,8 +1488,8 @@ const Teacher = {
 
       printHTML(`Jurnal ${activeCls?.nama || ''} ${bulan}`, `
         <style>
-          /* Materi boleh 2 baris (dipotong "…" setelahnya) — kertas landscape
-             cukup lebar, jadi uraian singkat biasanya muat utuh. */
+          /* Materi boleh 2 baris (dipotong "…" setelahnya) — kertas potret A4
+             (diskalakan fitOnePage agar muat 1 halaman). */
           table td .jrn-line.jrn-materi{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:10.5px;line-height:1.3;}
           /* Semua baris (isi maupun kosong) dipatok tinggi yang SAMA persis, cukup
              tinggi untuk ditulis tangan (baris kosong) dan untuk judul+materi 2 baris
@@ -1511,7 +1511,7 @@ const Teacher = {
         <p class="muted" style="margin-top:8px;">
           ${tr('Baris kosong di bagian bawah bisa diisi tangan untuk pertemuan lain di bulan ini.',
                'The blank rows at the bottom may be filled in by hand for other meetings this month.')}
-        </p>`, { landscape: true }));
+        </p>`));
     });
 
     $$('[data-edit]', el).forEach(b => b.onclick = () => this._jurnalModal(tersimpan.find(j => j.id === b.dataset.edit), classes));
@@ -1758,7 +1758,7 @@ const Teacher = {
 
     printHTML(`${tr('Daftar Hadir', 'Attendance')} ${cls?.nama || ''} ${bulan}`, `
       <style>
-        /* Daftar hadir butuh 31 kolom tanggal → kertas mendatar. */
+        /* Potret A4, dikecilkan otomatis agar 31 kolom muat 1 halaman. */
 
         table.hd th,table.hd td{padding:2px 1px;font-size:10px;text-align:center;}
         table.hd td.hd-nama{text-align:left;padding:2px 5px;font-size:10.5px;white-space:nowrap;overflow:hidden;}
@@ -1811,7 +1811,7 @@ const Teacher = {
           ${tr('Guru Mapel', 'Subject Teacher')}
           <div class="ttd-nama">${esc(DB.user?.nama || '')}</div>
         </div>
-      </div>`, { landscape: true }), w);
+      </div>`), w);
   },
 
   /* ---- PDF "DAFTAR HADIR" HARIAN (satu tanggal) — khusus wali kelas ----
@@ -1896,20 +1896,19 @@ const Teacher = {
 
     printHTML(`${tr('Daftar Hadir', 'Attendance')} ${cls?.nama || ''} ${tanggal}`, `
       <style>
-        /* Sama seperti daftar hadir bulanan (_printDaftarHadir) — kertas mendatar,
-           biar bentuk keduanya konsisten sebagai satu keluarga form absensi. */
-        @page{size:A4 landscape;margin:10mm;}
+        /* Kertas potret A4 (diatur fitOnePage), 1 halaman. */
         .hd-titleblock{text-align:center;font-size:14px;font-weight:bold;line-height:1.45;letter-spacing:.02em;font-family:"Times New Roman",Times,serif;margin:4px 0 10px;}
         .hd-meta-right{display:flex;justify-content:flex-end;}
         .hd-foot{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;margin-top:14px;}
         .hd-ket{font-size:11px;line-height:1.6;flex:1;}
         .hd-ttd{font-family:"Times New Roman",Times,serif;text-align:center;font-size:11.5px;line-height:1.55;padding-right:24px;white-space:nowrap;}
         .ttd-nama{margin-top:46px;font-weight:bold;text-decoration:underline;text-underline-offset:2px;}
-      </style>
+              table.hdh th,table.hdh td{padding:3px 6px;font-size:11px;}
+      </style>` + fitOnePage(`
       ${kop}
       ${judulBesar}
       <div class="hd-meta-right"><table class="kop-meta">${metaRows}</table></div>
-      <table>
+      <table class="hdh">
         <thead><tr>
           <th>No</th><th>NISN</th><th>${tr('INDUK', 'STUDENT ID')}</th><th>${tr('NAMA', 'NAME')}</th>
           <th>${tr('Status', 'Status')}</th><th>${tr('Keterangan', 'Note')}</th>
@@ -1926,7 +1925,7 @@ const Teacher = {
           ${tr('Wali Kelas', 'Homeroom Teacher')}
           <div class="ttd-nama">${esc(DB.user?.nama || '')}</div>
         </div>
-      </div>`, w);
+      </div>`), w);
   },
 
   async _jurnalModal(j = null, classes = [], awal = null) {

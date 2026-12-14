@@ -1488,8 +1488,8 @@ const Teacher = {
 
       printHTML(`Jurnal ${activeCls?.nama || ''} ${bulan}`, `
         <style>
-          /* Materi boleh 2 baris (dipotong "…" setelahnya) — kertas potret A4
-             (diskalakan fitOnePage agar muat 1 halaman). */
+          /* Materi boleh 2 baris (dipotong "…" setelahnya) — kertas landscape
+             cukup lebar, jadi uraian singkat biasanya muat utuh. */
           table td .jrn-line.jrn-materi{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:10.5px;line-height:1.3;}
           /* Semua baris (isi maupun kosong) dipatok tinggi yang SAMA persis, cukup
              tinggi untuk ditulis tangan (baris kosong) dan untuk judul+materi 2 baris
@@ -1511,7 +1511,7 @@ const Teacher = {
         <p class="muted" style="margin-top:8px;">
           ${tr('Baris kosong di bagian bawah bisa diisi tangan untuk pertemuan lain di bulan ini.',
                'The blank rows at the bottom may be filled in by hand for other meetings this month.')}
-        </p>`));
+        </p>`, { landscape: true }));
     });
 
     $$('[data-edit]', el).forEach(b => b.onclick = () => this._jurnalModal(tersimpan.find(j => j.id === b.dataset.edit), classes));
